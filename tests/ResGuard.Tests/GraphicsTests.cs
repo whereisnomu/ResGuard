@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using ResGuard.Core.Graphics;
+using ResGuard.Core.Host;
 using ResGuard.Core.Watchdog;
 
 namespace ResGuard.Tests;
@@ -92,6 +93,17 @@ internal static class GraphicsTests
         });
 
         RunAntiCheatDirectory(runner);
+
+        runner.Run("graphics: display adapters are enumerated and classified", () =>
+        {
+            Assert.Equal(GpuAdapterClass.Discrete, GpuAdapters.Classify("NVIDIA GeForce RTX 5070 Laptop GPU"));
+            Assert.Equal(GpuAdapterClass.Integrated, GpuAdapters.Classify("Intel UHD Graphics 620"));
+            Assert.Equal(GpuAdapterClass.Unknown, GpuAdapters.Classify("Some Virtual Display"));
+            foreach (GpuAdapter adapter in GpuAdapters.Enumerate())
+            {
+                Assert.True(!string.IsNullOrWhiteSpace(adapter.Name), "Adapter name must not be empty.");
+            }
+        });
 
         runner.Run("graphics: injector refuses the current process", () =>
         {

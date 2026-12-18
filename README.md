@@ -76,6 +76,7 @@ resguard/
       Host/
         SystemInfo.cs           # CPU marketing name, available RAM
         ShortcutFactory.cs      # IShellLinkW / IPersistFile .lnk creation
+        GpuAdapters.cs          # display adapters + VRAM-based iGPU/dGPU classification
       Watchdog/
         WatchdogOptions.cs      # launcher/watchdog contract
         WatchdogRunner.cs       # heartbeat + process wait + rollback
@@ -332,6 +333,10 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
 - The GUI saves a profile per executable in `%APPDATA%\ResGuard\profiles.json`
   and reloads it when the same target is selected again: cores, CPU, RAM,
   kill-on-close, priority, hook, FPS, GPU and overlay settings.
+- The GUI exposes an explicit logical-CPU picker, long CPU/RAM/FPS sliders and a
+  detected GPU list. Adapters are classified as integrated or discrete from the
+  display-class VRAM registry value; selecting one writes the corresponding
+  Windows iGPU/dGPU preference.
 - Critical system processes are refused. The anti-cheat guard also refuses
   attach to protected processes.
 

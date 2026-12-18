@@ -1,7 +1,7 @@
-using System.IO;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     ];
 
     private readonly string _profilePath = ProfileStore.DefaultPath;
+    private readonly List<CheckBox> _coreCheckBoxes = [];
     private LaunchSession? _session;
     private HookChannel? _hookChannel;
     private OverlayWindow? _overlay;
@@ -38,11 +39,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        int defaultCores = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
-        CoreCountBox.Text = defaultCores.ToString(CultureInfo.InvariantCulture);
-        CpuPercentBox.Text = "60";
-        RamBox.Text = "1024";
-
+        BuildCoreCheckBoxes();
+        ConfigureSliders();
+        ConfigureGpuChoices();
         TargetBox.LostFocus += OnTargetLostFocus;
         RefreshProcesses();
 
@@ -50,6 +49,174 @@ public partial class MainWindow : Window
         Log("Режим: одно приложение (его дерево процессов), не вся система.");
         Log("Перетащите .exe в окно или укажите путь вручную.");
     }
+
+    // ---------------------------------------------------------------- limits
+
+    private List<int> SelectedCores => _coreCheckBoxes
+        .Where(checkBox => checkBox.IsChecked == true)
+        .Select(checkBox => (int)checkBox.Tag)
+        .ToList();
+
+    private JobPriority SelectedPriority =>
+        PriorityBox.SelectedIndex >= 0 && PriorityBox.SelectedIndex < PriorityValues.Length
+            ? PriorityValues[PriorityBox.SelectedIndex]
+            : JobPriority.Normal;
+
+    private void BuildCoreCheckBoxes()
+    {
+        CoresPanel.Children.Clear();
+        _coreCheckBoxes.Clear();
+        int defaultCores = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
+
+        for (int core = 0; core < Math.Min(Environment.ProcessorCount, 64); core++)
+        {
+            var checkBox = new CheckBox
+            {
+                Content = core.ToString(CultureInfo.InvariantCulture),
+                Tag = core,
+                IsChecked = core < defaultCores,
+                Margin = new Thickness(0, 0, 14, 4),
+                MinWidth = 46,
+            };
+            checkBox.Checked += OnCoreSelectionChanged;
+            checkBox.Unchecked += OnCoreSelectionChanged;
+            _coreCheckBoxes.Add(checkBox);
+            CoresPanel.Children.Add(checkBox);
+        }
+
+        UpdateCoreSummary();
+    }
+
+    private void ConfigureSliders()
+    {
+        ulong ramMegabytes = SystemInfo.GetTotalRamMegabytes();
+        RamSlider.Maximum = Math.Max(512, Math.Min(32768, ramMegabytes / 512 * 512));
+        RamSlider.Value = Math.Min(1024, RamSlider.Maximum);
+        UpdateRamSummary();
+        UpdateFpsSummary();
+    }
+
+    private void OnCoreSelectionChanged(object sender, RoutedEventArgs e) => UpdateCoreSummary();
+
+    private void OnAllCores(object sender, RoutedEventArgs e)
+    {
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = true;
+        }
+    }
+
+    private void OnNoCores(object sender, RoutedEventArgs e)
+    {
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = false;
+        }
+    }
+
+    private void UpdateCoreSummary()
+    {
+        int selected = SelectedCores.Count;
+        if (selected == 0)
+        {
+            CoreSummaryText.Text = "все ядра (без affinity)";
+            CpuSlider.Minimum = LimitPolicy.MinimumCpuPercentOfSelectedCores(Environment.ProcessorCount);
+        }
+        else
+        {
+            CoreSummaryText.Text = $"выбрано: {selected}";
+            CpuSlider.Minimum = LimitPolicy.MinimumCpuPercentOfSelectedCores(selected);
+        }
+
+        UpdateCpuSummary();
+    }
+
+    private void OnCpuSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => UpdateCpuSummary();
+
+    private void UpdateCpuSummary()
+    {
+        if (CpuSlider is null || CpuValueText is null)
+        {
+            return;
+        }
+
+        CpuValueText.Text =
+            $"{CpuSlider.Value.ToString("0.##", CultureInfo.InvariantCulture)}% " +
+            $"(мин {CpuSlider.Minimum.ToString("0.##", CultureInfo.InvariantCulture)})";
+    }
+
+    private void OnRamSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (RamSlider is null || RamValueText is null)
+        {
+            return;
+        }
+
+        RamValueText.Text = $"{Math.Round(RamSlider.Value).ToString(CultureInfo.InvariantCulture)} МБ";
+    }
+
+    private void UpdateRamSummary() => OnRamSliderChanged(RamSlider, null!);
+
+    private void OnFpsSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (FpsSlider is null || FpsValueText is null)
+        {
+            return;
+        }
+
+        FpsValueText.Text = Math.Round(FpsSlider.Value).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void UpdateFpsSummary() => OnFpsSliderChanged(FpsSlider, null!);
+
+    private void ConfigureGpuChoices()
+    {
+        GpuPreferenceBox.Items.Clear();
+        GpuPreferenceBox.Items.Add("Не менять");
+
+        IReadOnlyList<GpuAdapter> adapters = GpuAdapters.Enumerate();
+        GpuPreferenceBox.Items.Add("iGPU / энергосбережение" + DescribeAdapters(adapters, GpuAdapterClass.Integrated));
+        GpuPreferenceBox.Items.Add("dGPU / максимальная производительность" + DescribeAdapters(adapters, GpuAdapterClass.Discrete));
+        GpuPreferenceBox.SelectedIndex = 0;
+
+        if (adapters.Count > 0)
+        {
+            Log("Обнаружены GPU: " + string.Join(
+                "; ",
+                adapters.Select(adapter => $"{adapter.Name} [{adapter.Class}, {adapter.MemoryLabel}]")) + ".");
+        }
+    }
+
+    private static string DescribeAdapters(IReadOnlyList<GpuAdapter> adapters, GpuAdapterClass adapterClass)
+    {
+        string[] names = adapters
+            .Where(adapter => adapter.Class == adapterClass)
+            .Select(adapter => adapter.Name)
+            .ToArray();
+
+        return names.Length == 0 ? string.Empty : $" — {string.Join(", ", names)}";
+    }
+
+    private LaunchOptions BuildOptions(string executablePath)
+    {
+        return new LaunchOptions
+        {
+            ExecutablePath = executablePath,
+            CoreIndices = SelectedCores,
+            CpuPercent = CpuSlider.Value,
+            RamMegabytes = (ulong)Math.Round(RamSlider.Value),
+            KillOnJobClose = KillOnCloseCheck.IsChecked == true,
+            Priority = SelectedPriority,
+        };
+    }
+
+    private string GetTargetPath()
+    {
+        string target = TargetBox.Text.Trim().Trim('"');
+        return target.Length > 0 ? target : throw new ArgumentException("Укажите путь к .exe.");
+    }
+
+    // ---------------------------------------------------------------- launch
 
     private void OnBrowse(object sender, RoutedEventArgs e)
     {
@@ -96,24 +263,6 @@ public partial class MainWindow : Window
         LoadProfile(executable);
     }
 
-    private void OnCoreCountChanged(object sender, TextChangedEventArgs e)
-    {
-        if (MinCpuHint is null || CoreCountBox is null)
-        {
-            return;
-        }
-
-        if (int.TryParse(CoreCountBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cores) && cores > 0)
-        {
-            double minimum = LimitPolicy.MinimumCpuPercentOfSelectedCores(cores);
-            MinCpuHint.Text = $"Минимум CPU: {minimum.ToString("0.###", CultureInfo.InvariantCulture)}% (5% одного ядра)";
-        }
-        else
-        {
-            MinCpuHint.Text = "Минимум CPU: 5% одного ядра";
-        }
-    }
-
     private void OnStart(object sender, RoutedEventArgs e)
     {
         if (_session is not null)
@@ -126,7 +275,7 @@ public partial class MainWindow : Window
             LaunchPlan plan = LaunchPlan.Create(BuildOptions(GetTargetPath()));
             Log(
                 $"План: {plan.SelectedCoreCount} ядр(а), " +
-                $"CPU {(plan.Options.CpuPercent is double cpu ? cpu.ToString(CultureInfo.InvariantCulture) + "%" : "без лимита")}, " +
+                $"CPU {(plan.Options.CpuPercent is double cpu ? cpu.ToString("0.##", CultureInfo.InvariantCulture) + "%" : "без лимита")}, " +
                 $"RAM {(plan.JobMemoryLimitBytes > 0 ? plan.JobMemoryLimitBytes / (1024 * 1024) + " МБ" : "без лимита")}, " +
                 $"приоритет {(plan.Priority is JobPriority priority ? JobPriorityMap.ToCliValue(priority) : "не менять")}.");
 
@@ -177,108 +326,7 @@ public partial class MainWindow : Window
         CleanupSession(terminateTarget: KillOnCloseCheck.IsChecked == true);
     }
 
-    private void OnCreateShortcut(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            LaunchPlan plan = LaunchPlan.Create(BuildOptions(GetTargetPath()));
-            var dialog = new SaveFileDialog
-            {
-                Title = "Сохранить ярлык",
-                Filter = "Ярлык (*.lnk)|*.lnk",
-                FileName = Path.GetFileNameWithoutExtension(plan.Options.ExecutablePath) + " (ResGuard).lnk",
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                AddExtension = true,
-                DefaultExt = ".lnk",
-            };
-
-            if (dialog.ShowDialog(this) != true)
-            {
-                return;
-            }
-
-            string arguments = BuildShortcutArguments(plan);
-            ShortcutFactory.Create(
-                dialog.FileName,
-                SelfPath.Resolve(),
-                arguments,
-                workingDirectory: Path.GetDirectoryName(plan.Options.ExecutablePath),
-                description: "Запуск приложения с лимитами ResGuard",
-                iconPath: plan.Options.ExecutablePath);
-
-            Log($"Ярлык создан: {dialog.FileName}");
-            Log($"Аргументы: {arguments}");
-            SaveProfile(plan);
-        }
-        catch (Exception ex) when (ex is
-            ArgumentException or
-            IOException or
-            Win32Exception or
-            NotSupportedException or
-            InvalidOperationException or
-            UnauthorizedAccessException)
-        {
-            Log($"Ошибка: {ex.Message}");
-            MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void OnWindowClosing(object? sender, CancelEventArgs e)
-    {
-        if (_session is null)
-        {
-            return;
-        }
-
-        bool kill = KillOnCloseCheck.IsChecked == true;
-        if (!kill)
-        {
-            MessageBoxResult answer = MessageBox.Show(
-                this,
-                "Цель продолжит работу без лимитов. Закрыть ResGuard?",
-                "ResGuard",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (answer != MessageBoxResult.Yes)
-            {
-                e.Cancel = true;
-                return;
-            }
-        }
-
-        CleanupSession(terminateTarget: kill);
-    }
-
-    private LaunchOptions BuildOptions(string executablePath)
-    {
-        int cores = ParseInt(CoreCountBox.Text, "ядер");
-        if (cores < 1)
-        {
-            throw new ArgumentException("Число ядер должно быть не меньше 1.");
-        }
-
-        return new LaunchOptions
-        {
-            ExecutablePath = executablePath,
-            CoreIndices = Enumerable.Range(0, cores).ToList(),
-            CpuPercent = ParseDouble(CpuPercentBox.Text, "CPU %"),
-            RamMegabytes = ParseULong(RamBox.Text, "RAM МБ"),
-            KillOnJobClose = KillOnCloseCheck.IsChecked == true,
-            Priority = SelectedPriority,
-        };
-    }
-
-    private string GetTargetPath()
-    {
-        string target = TargetBox.Text.Trim().Trim('"');
-        return target.Length > 0 ? target : throw new ArgumentException("Укажите путь к .exe.");
-    }
-
-    private JobPriority SelectedPriority =>
-        PriorityBox.SelectedIndex >= 0 && PriorityBox.SelectedIndex < PriorityValues.Length
-            ? PriorityValues[PriorityBox.SelectedIndex]
-            : JobPriority.Normal;
+    // ---------------------------------------------------------------- attach
 
     private void OnRefreshProcesses(object sender, RoutedEventArgs e) => RefreshProcesses();
 
@@ -373,107 +421,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LoadProfileForProcess(int processId)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(processId);
-            string? path = process.MainModule?.FileName;
-            if (path is not null)
-            {
-                LoadProfile(path);
-            }
-        }
-        catch (Exception ex) when (ex is
-            ArgumentException or
-            Win32Exception or
-            InvalidOperationException or
-            NotSupportedException)
-        {
-            Log($"Профиль: путь процесса {processId} недоступен ({ex.Message}).");
-        }
-    }
-
-    private void OnTargetLostFocus(object sender, RoutedEventArgs e)
-    {
-        string target = TargetBox.Text.Trim().Trim('"');
-        if (target.Length > 0)
-        {
-            LoadProfile(target);
-        }
-    }
-
-    private void LoadProfile(string executablePath)
-    {
-        try
-        {
-            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
-            AppProfile? profile = catalog.Find(executablePath);
-            if (profile is null)
-            {
-                Log($"Профиль: для {Path.GetFileName(executablePath)} ещё не сохранён.");
-                return;
-            }
-
-            CoreCountBox.Text = (profile.CoreCount ?? Math.Max(1, Environment.ProcessorCount - 1))
-                .ToString(CultureInfo.InvariantCulture);
-            CpuPercentBox.Text = profile.CpuPercent?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            RamBox.Text = profile.RamMegabytes?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            KillOnCloseCheck.IsChecked = profile.KillOnJobClose;
-            PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, profile.Priority));
-            HookCheck.IsChecked = profile.HookEnabled;
-            FpsLimitBox.Text = profile.FpsLimit.ToString(CultureInfo.InvariantCulture);
-            GpuPreferenceBox.SelectedIndex = (int)profile.GpuPreference;
-            OverlayCheck.IsChecked = profile.OverlayEnabled;
-            Log($"Профиль загружен: {Path.GetFileName(executablePath)}.");
-        }
-        catch (Exception ex) when (ex is
-            IOException or
-            InvalidDataException or
-            System.Text.Json.JsonException or
-            UnauthorizedAccessException)
-        {
-            Log($"Профиль не загружен: {ex.Message}");
-        }
-    }
-
-    private void SaveProfile(LaunchPlan plan)
-    {
-        try
-        {
-            var profile = new AppProfile
-            {
-                ExecutablePath = plan.Options.ExecutablePath,
-                CoreCount = plan.SelectedCoreCount,
-                CpuPercent = plan.Options.CpuPercent,
-                RamMegabytes = plan.Options.RamMegabytes,
-                KillOnJobClose = plan.Limits.KillOnJobClose,
-                Priority = plan.Priority ?? JobPriority.Normal,
-                HookEnabled = HookCheck.IsChecked == true,
-                FpsLimit = (uint)Math.Min(ParseULong(FpsLimitBox.Text, "FPS"), 1000),
-                GpuPreference = (GpuPreference)GpuPreferenceBox.SelectedIndex,
-                OverlayEnabled = OverlayCheck.IsChecked == true,
-            };
-
-            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
-            ProfileStore.Save(_profilePath, ProfileStore.Upsert(catalog, profile));
-            Log($"Профиль сохранён: {Path.GetFileName(plan.Options.ExecutablePath)}.");
-        }
-        catch (Exception ex) when (ex is
-            IOException or
-            InvalidDataException or
-            ArgumentException or
-            UnauthorizedAccessException or
-            System.Text.Json.JsonException)
-        {
-            Log($"Профиль не сохранён: {ex.Message}");
-        }
-    }
-
     private sealed record ProcessChoice(int ProcessId, string Name)
     {
         public override string ToString() => $"{Name} ({ProcessId})";
     }
+
+    // ---------------------------------------------------------------- session
 
     private async Task WaitForExitAsync(LaunchSession session)
     {
@@ -544,6 +497,35 @@ public partial class MainWindow : Window
             : "Лимиты сняты; цель (если ещё жива) продолжает работу.");
     }
 
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        bool kill = KillOnCloseCheck.IsChecked == true;
+        if (!kill)
+        {
+            MessageBoxResult answer = MessageBox.Show(
+                this,
+                "Цель продолжит работу без лимитов. Закрыть ResGuard?",
+                "ResGuard",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+
+        CleanupSession(terminateTarget: kill);
+    }
+
+    // ---------------------------------------------------------------- graphics
+
     private void StartGraphics(LaunchSession session, string targetPath)
     {
         GpuPreference preference = (GpuPreference)GpuPreferenceBox.SelectedIndex;
@@ -582,10 +564,9 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException($"Hook status: {stats.Status}.");
                 }
 
-                uint fps = (uint)Math.Min(ParseULong(FpsLimitBox.Text, "FPS"), 1000);
-                _hookChannel.TargetFps = fps;
+                _hookChannel.TargetFps = (uint)Math.Round(FpsSlider.Value);
                 _hookChannel.LimiterEnabled = true;
-                Log($"Hook DLL загружена (base 0x{module.ToInt64():X}); FPS cap = {fps}.");
+                Log($"Hook DLL загружена (base 0x{module.ToInt64():X}); FPS cap = {_hookChannel.TargetFps}.");
             }
         }
 
@@ -679,26 +660,153 @@ public partial class MainWindow : Window
         return builder.ToString();
     }
 
-    private static int ParseInt(string text, string field)
+    private void OnCreateShortcut(object sender, RoutedEventArgs e)
     {
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
-            ? value
-            : throw new ArgumentException($"Поле «{field}»: ожидается целое число.");
+        try
+        {
+            LaunchPlan plan = LaunchPlan.Create(BuildOptions(GetTargetPath()));
+            var dialog = new SaveFileDialog
+            {
+                Title = "Сохранить ярлык",
+                Filter = "Ярлык (*.lnk)|*.lnk",
+                FileName = Path.GetFileNameWithoutExtension(plan.Options.ExecutablePath) + " (ResGuard).lnk",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                AddExtension = true,
+                DefaultExt = ".lnk",
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            string arguments = BuildShortcutArguments(plan);
+            ShortcutFactory.Create(
+                dialog.FileName,
+                SelfPath.Resolve(),
+                arguments,
+                workingDirectory: Path.GetDirectoryName(plan.Options.ExecutablePath),
+                description: "Запуск приложения с лимитами ResGuard",
+                iconPath: plan.Options.ExecutablePath);
+
+            Log($"Ярлык создан: {dialog.FileName}");
+            Log($"Аргументы: {arguments}");
+            SaveProfile(plan);
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            IOException or
+            Win32Exception or
+            NotSupportedException or
+            InvalidOperationException or
+            UnauthorizedAccessException)
+        {
+            Log($"Ошибка: {ex.Message}");
+            MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
-    private static ulong ParseULong(string text, string field)
+    // ---------------------------------------------------------------- profiles
+
+    private void OnTargetLostFocus(object sender, RoutedEventArgs e)
     {
-        return ulong.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong value)
-            ? value
-            : throw new ArgumentException($"Поле «{field}»: ожидается неотрицательное целое число.");
+        string target = TargetBox.Text.Trim().Trim('"');
+        if (target.Length > 0)
+        {
+            LoadProfile(target);
+        }
     }
 
-    private static double ParseDouble(string text, string field)
+    private void LoadProfileForProcess(int processId)
     {
-        string normalized = text.Contains('.') ? text : text.Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-            ? value
-            : throw new ArgumentException($"Поле «{field}»: ожидается число.");
+        try
+        {
+            using Process process = Process.GetProcessById(processId);
+            string? path = process.MainModule?.FileName;
+            if (path is not null)
+            {
+                LoadProfile(path);
+            }
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            Win32Exception or
+            InvalidOperationException or
+            NotSupportedException)
+        {
+            Log($"Профиль: путь процесса {processId} недоступен ({ex.Message}).");
+        }
+    }
+
+    private void LoadProfile(string executablePath)
+    {
+        try
+        {
+            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
+            AppProfile? profile = catalog.Find(executablePath);
+            if (profile is null)
+            {
+                Log($"Профиль: для {Path.GetFileName(executablePath)} ещё не сохранён.");
+                return;
+            }
+
+            int coreCount = profile.CoreCount ?? Environment.ProcessorCount;
+            foreach (CheckBox checkBox in _coreCheckBoxes)
+            {
+                checkBox.IsChecked = (int)checkBox.Tag < coreCount;
+            }
+
+            CpuSlider.Value = Math.Clamp(profile.CpuPercent ?? 60, CpuSlider.Minimum, CpuSlider.Maximum);
+            RamSlider.Value = Math.Clamp((double)(profile.RamMegabytes ?? 1024), RamSlider.Minimum, RamSlider.Maximum);
+            FpsSlider.Value = Math.Clamp(profile.FpsLimit, 0, FpsSlider.Maximum);
+            KillOnCloseCheck.IsChecked = profile.KillOnJobClose;
+            PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, profile.Priority));
+            HookCheck.IsChecked = profile.HookEnabled;
+            GpuPreferenceBox.SelectedIndex = Math.Clamp((int)profile.GpuPreference, 0, GpuPreferenceBox.Items.Count - 1);
+            OverlayCheck.IsChecked = profile.OverlayEnabled;
+            Log($"Профиль загружен: {Path.GetFileName(executablePath)}.");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException)
+        {
+            Log($"Профиль не загружен: {ex.Message}");
+        }
+    }
+
+    private void SaveProfile(LaunchPlan plan)
+    {
+        try
+        {
+            var profile = new AppProfile
+            {
+                ExecutablePath = plan.Options.ExecutablePath,
+                CoreCount = plan.SelectedCoreCount,
+                CpuPercent = plan.Options.CpuPercent,
+                RamMegabytes = plan.Options.RamMegabytes,
+                KillOnJobClose = plan.Limits.KillOnJobClose,
+                Priority = plan.Priority ?? JobPriority.Normal,
+                HookEnabled = HookCheck.IsChecked == true,
+                FpsLimit = (uint)Math.Round(FpsSlider.Value),
+                GpuPreference = (GpuPreference)GpuPreferenceBox.SelectedIndex,
+                OverlayEnabled = OverlayCheck.IsChecked == true,
+            };
+
+            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
+            ProfileStore.Save(_profilePath, ProfileStore.Upsert(catalog, profile));
+            Log($"Профиль сохранён: {Path.GetFileName(plan.Options.ExecutablePath)}.");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            ArgumentException or
+            UnauthorizedAccessException or
+            System.Text.Json.JsonException)
+        {
+            Log($"Профиль не сохранён: {ex.Message}");
+        }
     }
 
     private void Log(string message)
