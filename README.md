@@ -69,6 +69,11 @@ resguard/
         AppProfile.cs           # per-application saved settings
         ProfileCatalog.cs       # case-insensitive lookup by exe path
         ProfileStore.cs         # atomic JSON store + validation
+      Software/
+        SoftwareCategory.cs
+        SoftwareInfo.cs
+        SoftwareDetector.cs     # version metadata + process-name heuristics
+        CategoryDefaults.cs     # per-category safe starting limits
       Calibration/
         CpuCalibrator.cs        # single-thread + parallel scaling micro-benchmark
         CpuCalibrationResult.cs
@@ -140,6 +145,7 @@ resguard/
       PresetTests.cs
       PresetAdvisorTests.cs
       ProfileTests.cs
+      SoftwareTests.cs
       WatchdogTests.cs
       ShortcutTests.cs
       GraphicsTests.cs
@@ -337,6 +343,10 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
   detected GPU list. Adapters are classified as integrated or discrete from the
   display-class VRAM registry value; selecting one writes the corresponding
   Windows iGPU/dGPU preference.
+- Selecting a target auto-detects its version metadata and category (office,
+  browser, development, game, media, communication, system, utility). A saved
+  profile wins; otherwise category defaults prefill the controls. System and
+  unknown targets do not get automatic limits.
 - Critical system processes are refused. The anti-cheat guard also refuses
   attach to protected processes.
 

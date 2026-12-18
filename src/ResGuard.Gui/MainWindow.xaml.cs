@@ -11,6 +11,7 @@ using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Profiles;
+using ResGuard.Core.Software;
 using ResGuard.Core.Validation;
 using ResGuard.Core.Watchdog;
 
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
 
     private readonly string _profilePath = ProfileStore.DefaultPath;
     private readonly List<CheckBox> _coreCheckBoxes = [];
+    private SoftwareInfo? _detected;
     private LaunchSession? _session;
     private HookChannel? _hookChannel;
     private OverlayWindow? _overlay;
@@ -231,7 +233,7 @@ public partial class MainWindow : Window
         {
             TargetBox.Text = dialog.FileName;
             Log($"Выбрано: {dialog.FileName}");
-            LoadProfile(dialog.FileName);
+            DetectTarget(dialog.FileName);
         }
     }
 
@@ -260,7 +262,7 @@ public partial class MainWindow : Window
 
         TargetBox.Text = executable;
         Log($"Перетащено: {executable}");
-        LoadProfile(executable);
+        DetectTarget(executable);
     }
 
     private void OnStart(object sender, RoutedEventArgs e)
@@ -713,9 +715,83 @@ public partial class MainWindow : Window
         string target = TargetBox.Text.Trim().Trim('"');
         if (target.Length > 0)
         {
-            LoadProfile(target);
+            DetectTarget(target);
         }
     }
+
+    private void DetectTarget(string executablePath)
+    {
+        try
+        {
+            SoftwareInfo info = SoftwareDetector.Detect(executablePath);
+            _detected = info;
+            DetectionText.Text =
+                $"ПО: {info.DisplayName} · {info.CompanyName ?? "неизвестный издатель"} {info.FileVersion} · " +
+                $"категория: {CategoryLabel(info.Category)}" +
+                (info.AntiCheatDetected ? " · обнаружен античит" : string.Empty);
+            Log($"Определено ПО: {info.Summary}.");
+
+            if (!LoadProfile(executablePath))
+            {
+                ApplyCategoryDefaults(info);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _detected = null;
+            DetectionText.Text = "Не удалось определить ПО.";
+            Log($"Определение ПО не удалось: {ex.Message}");
+        }
+    }
+
+    private void ApplyCategoryDefaults(SoftwareInfo info)
+    {
+        CategoryDefaults defaults = CategoryDefaults.For(info.Category);
+        if (!defaults.LimitByDefault)
+        {
+            Log($"Категория {CategoryLabel(info.Category)}: автоматические лимиты не применяются.");
+            return;
+        }
+
+        int cores = Math.Min(defaults.CoreCount ?? Environment.ProcessorCount, Environment.ProcessorCount);
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = (int)checkBox.Tag < cores;
+        }
+
+        if (defaults.CpuPercent is double cpu)
+        {
+            CpuSlider.Value = Math.Clamp(cpu, CpuSlider.Minimum, CpuSlider.Maximum);
+        }
+
+        if (defaults.RamMegabytes is ulong ram)
+        {
+            RamSlider.Value = Math.Clamp((double)ram, RamSlider.Minimum, RamSlider.Maximum);
+        }
+
+        PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, defaults.Priority));
+        KillOnCloseCheck.IsChecked = defaults.KillOnJobClose;
+        HookCheck.IsChecked = defaults.HookEnabled && !info.AntiCheatDetected;
+        FpsSlider.Value = Math.Clamp(defaults.FpsLimit, 0, FpsSlider.Maximum);
+        OverlayCheck.IsChecked = defaults.OverlayEnabled;
+        Log(
+            $"Применены авто-настройки категории {CategoryLabel(info.Category)}: " +
+            $"{cores} ядр., CPU {defaults.CpuPercent?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-"}%, " +
+            $"RAM {defaults.RamMegabytes?.ToString(CultureInfo.InvariantCulture) ?? "-"} МБ.");
+    }
+
+    private static string CategoryLabel(SoftwareCategory category) => category switch
+    {
+        SoftwareCategory.Office => "офис",
+        SoftwareCategory.Browser => "браузер",
+        SoftwareCategory.Development => "разработка",
+        SoftwareCategory.Game => "игра",
+        SoftwareCategory.Media => "медиа",
+        SoftwareCategory.Communication => "связь",
+        SoftwareCategory.System => "система",
+        SoftwareCategory.Utility => "утилита",
+        _ => "неизвестно",
+    };
 
     private void LoadProfileForProcess(int processId)
     {
@@ -725,7 +801,7 @@ public partial class MainWindow : Window
             string? path = process.MainModule?.FileName;
             if (path is not null)
             {
-                LoadProfile(path);
+                DetectTarget(path);
             }
         }
         catch (Exception ex) when (ex is
@@ -738,7 +814,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LoadProfile(string executablePath)
+    private bool LoadProfile(string executablePath)
     {
         try
         {
@@ -747,7 +823,7 @@ public partial class MainWindow : Window
             if (profile is null)
             {
                 Log($"Профиль: для {Path.GetFileName(executablePath)} ещё не сохранён.");
-                return;
+                return false;
             }
 
             int coreCount = profile.CoreCount ?? Environment.ProcessorCount;
@@ -765,6 +841,7 @@ public partial class MainWindow : Window
             GpuPreferenceBox.SelectedIndex = Math.Clamp((int)profile.GpuPreference, 0, GpuPreferenceBox.Items.Count - 1);
             OverlayCheck.IsChecked = profile.OverlayEnabled;
             Log($"Профиль загружен: {Path.GetFileName(executablePath)}.");
+            return true;
         }
         catch (Exception ex) when (ex is
             IOException or
@@ -773,6 +850,7 @@ public partial class MainWindow : Window
             UnauthorizedAccessException)
         {
             Log($"Профиль не загружен: {ex.Message}");
+            return false;
         }
     }
 

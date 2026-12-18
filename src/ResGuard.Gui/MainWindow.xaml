@@ -39,6 +39,9 @@
                     <Button Grid.Column="1" Content="Обзор..." Width="100" Margin="8,0,0,0" Click="OnBrowse" />
                 </Grid>
 
+                <TextBlock x:Name="DetectionText" Margin="0,0,0,8" Foreground="#444" TextWrapping="Wrap"
+                           Text="ПО не выбрано." />
+
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

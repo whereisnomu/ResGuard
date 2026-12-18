@@ -2,6 +2,7 @@ using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Presets;
+using ResGuard.Core.Software;
 
 namespace ResGuard.Cli;
 
@@ -23,6 +24,8 @@ internal static class LaunchCommand
 
         LaunchOptions options = BuildOptions(parsed);
         LaunchPlan plan = LaunchPlan.Create(options);
+        SoftwareInfo software = SoftwareDetector.Detect(plan.Options.ExecutablePath);
+        Console.WriteLine($"Detected          : {software.Summary}");
         PrintPlan(plan);
 
         using LaunchResult result = ProcessLauncher.Start(plan);

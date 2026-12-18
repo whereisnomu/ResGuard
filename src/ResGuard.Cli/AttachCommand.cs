@@ -1,4 +1,5 @@
 using ResGuard.Core.Launch;
+using ResGuard.Core.Software;
 
 namespace ResGuard.Cli;
 
@@ -32,6 +33,7 @@ internal static class AttachCommand
         LaunchPlan plan = LaunchPlan.Create(options with { ExecutablePath = result.ExecutablePath });
 
         Console.WriteLine($"Attached to PID {processId}: {result.ExecutablePath}");
+        Console.WriteLine($"Detected          : {SoftwareDetector.Detect(result.ExecutablePath).Summary}");
         Console.WriteLine("Only children created after the attach inherit the Job Object.");
         Console.WriteLine();
 
