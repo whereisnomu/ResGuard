@@ -4,6 +4,36 @@ namespace ResGuard.Tests;
 
 internal static class PresetTests
 {
+    private static PresetCatalog SampleCatalog() => new()
+    {
+        Anchor = new CalibrationAnchor
+        {
+            Cpu = "Test CPU",
+            ResGuardScore = 400,
+            PassmarkSingleThread = 4000,
+            UncertaintyFraction = 0.1,
+        },
+        Presets =
+        [
+            new ResourcePreset
+            {
+                Name = "weak",
+                CpuMatch = "Celeron N4020",
+                Cores = 2,
+                Threads = 2,
+                TypicalRamMegabytes = 4096,
+                ReferencePassmarkSingleThread = 1000,
+            },
+            new ResourcePreset
+            {
+                Name = "measured",
+                MinCpuScore = 300,
+                MaxCpuScore = 500,
+                DataQuality = PresetDataQuality.Measured,
+            },
+        ],
+    };
+
     public static void Run(TestRunner runner)
     {
         runner.Run("presets: round-trip through JSON", () =>
@@ -11,32 +41,18 @@ internal static class PresetTests
             string path = Path.Combine(Path.GetTempPath(), $"resguard-presets-{Guid.NewGuid():N}.json");
             try
             {
-                var catalog = new PresetCatalog
-                {
-                    Presets =
-                    [
-                        new ResourcePreset
-                        {
-                            Name = "test",
-                            Description = "round-trip",
-                            MinCpuScore = 10,
-                            MaxCpuScore = 20,
-                            Cores = [0],
-                            CpuPercent = 50,
-                            RamMegabytes = 1024,
-                        },
-                    ],
-                };
-
-                PresetStore.Save(path, catalog, logicalProcessors: 4);
+                PresetStore.Save(path, SampleCatalog());
                 PresetCatalog loaded = PresetStore.Load(path);
-                ResourcePreset preset = loaded.Find("TEST")
+                ResourcePreset preset = loaded.Find("WEAK")
                     ?? throw new InvalidOperationException("Preset not found after reload.");
 
-                Assert.Equal("test", preset.Name);
-                Assert.Equal(50.0, preset.CpuPercent!.Value);
-                Assert.Equal(1024UL, preset.RamMegabytes!.Value);
-                Assert.Equal(1, preset.Cores!.Count);
+                Assert.Equal("Celeron N4020", preset.CpuMatch!);
+                Assert.Equal(2, preset.Cores!.Value);
+                Assert.Equal(PresetDataQuality.Estimated, preset.DataQuality);
+                Assert.Equal(100.0, loaded.EstimatedScore(preset)!.Value);
+
+                string json = File.ReadAllText(path);
+                Assert.True(json.Contains("\"measured\"", StringComparison.Ordinal), "Enums should serialize as camel-case strings.");
             }
             finally
             {
@@ -44,32 +60,77 @@ internal static class PresetTests
             }
         });
 
+        runner.Run("presets: explicit ranges override the anchor estimate", () =>
+        {
+            PresetCatalog catalog = SampleCatalog();
+            ResourcePreset measured = catalog.Find("measured")!;
+            Assert.Equal((300.0, 500.0), catalog.ScoreRange(measured)!.Value);
+            Assert.Equal(1, catalog.MatchScore(400).Count);
+            Assert.Equal("measured", catalog.MatchScore(400)[0].Name);
+        });
+
+        runner.Run("presets: anchor estimates carry the uncertainty band", () =>
+        {
+            PresetCatalog catalog = SampleCatalog();
+            ResourcePreset weak = catalog.Find("weak")!;
+            (double min, double max) = catalog.ScoreRange(weak)!.Value;
+            Assert.True(Math.Abs(min - 90.0) < 1e-9, $"Expected 90, got {min}.");
+            Assert.True(Math.Abs(max - 110.0) < 1e-9, $"Expected 110, got {max}.");
+            Assert.Equal("weak", catalog.MatchScore(100)[0].Name);
+        });
+
+        runner.Run("presets: hardware names match by substring", () =>
+        {
+            PresetCatalog catalog = SampleCatalog();
+            Assert.Equal("weak", catalog.FindByCpu("Intel Celeron N4020 @ 1.10GHz")!.Name);
+            Assert.True(catalog.FindByCpu("Ryzen 9") is null, "Unknown CPU should not match.");
+            Assert.True(catalog.FindByCpu(null) is null, "Null CPU name should not match.");
+        });
+
         runner.Run("presets: rejects RAM below the safety floor", () =>
         {
-            var preset = new ResourcePreset { Name = "bad-ram", RamMegabytes = 256 };
-            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(preset, 8));
-        });
-
-        runner.Run("presets: rejects CPU below the safety floor", () =>
-        {
-            var preset = new ResourcePreset { Name = "bad-cpu", Cores = [0], CpuPercent = 4 };
-            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(preset, 8));
-        });
-
-        runner.Run("presets: score matching respects the range", () =>
-        {
-            var catalog = new PresetCatalog
+            var preset = new ResourcePreset
             {
-                Presets =
-                [
-                    new ResourcePreset { Name = "low", MinCpuScore = 0, MaxCpuScore = 50 },
-                    new ResourcePreset { Name = "high", MinCpuScore = 50.1, MaxCpuScore = 200 },
-                ],
+                Name = "bad-ram",
+                TypicalRamMegabytes = 256,
+                ReferencePassmarkSingleThread = 1000,
             };
+            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(preset, SampleCatalog().Anchor));
+        });
 
-            Assert.Equal(1, catalog.MatchScore(25).Count);
-            Assert.Equal("low", catalog.MatchScore(25)[0].Name);
-            Assert.Equal("high", catalog.MatchScore(120)[0].Name);
+        runner.Run("presets: rejects a preset without a score source", () =>
+        {
+            var preset = new ResourcePreset { Name = "no-score" };
+            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(preset, SampleCatalog().Anchor));
+        });
+
+        runner.Run("presets: rejects a reference value without an anchor", () =>
+        {
+            var preset = new ResourcePreset { Name = "orphan", ReferencePassmarkSingleThread = 1000 };
+            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(preset, anchor: null));
+        });
+
+        runner.Run("presets: rejects an old schema version", () =>
+        {
+            var catalog = new PresetCatalog { SchemaVersion = 1 };
+            Assert.Throws<InvalidDataException>(() => PresetStore.Validate(catalog));
+        });
+
+        runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>
+        {
+            PresetCatalog catalog = PresetStore.Load("presets.json");
+            Assert.True(catalog.Presets.Count >= 15, $"Expected at least 15 presets, got {catalog.Presets.Count}.");
+            Assert.True(catalog.Anchor is not null, "The shipped catalog must define an anchor.");
+            Assert.True(
+                catalog.Anchor!.Cpu.Contains("8945HX", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected anchor CPU '{catalog.Anchor.Cpu}'.");
+            Assert.True(
+                catalog.FindByCpu("Intel Celeron N4020 @ 1.10GHz") is not null,
+                "A shipped preset should match a real weak CPU name.");
+            foreach (ResourcePreset preset in catalog.Presets)
+            {
+                Assert.True(catalog.ScoreRange(preset) is not null, $"Preset '{preset.Name}' has no score range.");
+            }
         });
     }
 }

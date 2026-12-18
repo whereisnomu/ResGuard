@@ -5,7 +5,7 @@ Windows resource governor for CPU, RAM and (later) GPU limits.
 | Stage | Scope | Status |
 | --- | --- | --- |
 | 1 | CLI + Windows Job Objects core | implemented |
-| 2 | CPU calibrator + JSON preset database | structure implemented |
+| 2 | CPU calibrator + JSON preset database | implemented |
 | 3 | GUI, shortcuts, watchdog | pending |
 | 4 | Graphics module, FPS/VRAM limiter, overlay | pending |
 
@@ -53,12 +53,19 @@ resguard/
         ProcessLauncher.cs      # CREATE_SUSPENDED -> assign -> ResumeThread
         LaunchResult.cs         # owned process + job, wait/exit/terminate
       Presets/
-        ResourcePreset.cs
-        PresetCatalog.cs
-        PresetStore.cs          # JSON load/save + safety validation
+        CalibrationAnchor.cs    # PassMark ST -> relative ResGuard score anchor
+        ResourcePreset.cs       # hardware profile (no limits stored)
+        PresetCatalog.cs        # lookup, score ranges, score matching
+        PresetStore.cs          # JSON load/save + schema 2 validation
+        PresetAdvisor.cs        # score + machine size -> safe limits
+        PresetRecommendation.cs
+        PresetDataQuality.cs
       Calibration/
-        CpuCalibrator.cs        # real single-thread micro-benchmark
+        CpuCalibrator.cs        # single-thread + parallel scaling micro-benchmark
         CpuCalibrationResult.cs
+        CpuTier.cs
+      Host/
+        SystemInfo.cs           # CPU marketing name, available RAM
       Validation/
         LimitPolicy.cs          # 5%-of-one-core and 512-MB floors, units
     ResGuard.Cli/
@@ -67,6 +74,7 @@ resguard/
       LaunchArguments.cs
       LaunchCommand.cs
       CalibrateCommand.cs
+      PresetsCommand.cs
       ConsoleCancellation.cs
       OutputFormat.cs
   tests/
@@ -77,7 +85,9 @@ resguard/
       LimitPolicyTests.cs
       LaunchPlanTests.cs
       CommandLineTests.cs
+      ProcessLauncherTests.cs
       PresetTests.cs
+      PresetAdvisorTests.cs
       CalibrationTests.cs
       JobIntegrationTests.cs
 ```
@@ -121,8 +131,31 @@ Calibration and preset matching:
 
 ```powershell
 dotnet run --project src/ResGuard.Cli -c Release -- calibrate --preset-file presets.json
-dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --preset example-2core-conservative
+dotnet run --project src/ResGuard.Cli -c Release -- presets list --preset-file presets.json
+dotnet run --project src/ResGuard.Cli -c Release -- presets show intel-celeron-n4020-2c2t --preset-file presets.json
+dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --preset intel-celeron-n4020-2c2t
 ```
+
+## Stage 2: calibration and preset database
+
+`CpuCalibrator` measures single-thread integer and floating-point throughput, then
+parallel integer throughput with one thread per logical CPU. The relative score is
+`sqrt(integer Mops * floating Mops)`; parallel scaling is
+`parallel throughput / (single-thread throughput * logical CPUs)`.
+
+`presets.json` is a hardware database, not a table of magic limits:
+
+- `anchor` is one measured triple: CPU, ResGuard score, public PassMark single-thread value;
+- each preset stores hardware facts and a public PassMark single-thread reference;
+- the estimated ResGuard range is `anchor score * reference / anchor PassMark`, widened
+  by `uncertaintyFraction` (default ±15%);
+- `PresetAdvisor` turns a score and the machine size into limits: half of the logical CPUs
+  (one reserved for Windows), a tier CPU cap (60/70/80/90%) and a tier RAM cap
+  (1/2/3/4 GB, 2 GB reserved for the OS), clamped to the 512 MB floor.
+
+Explicit measured ranges (`minCpuScore`/`maxCpuScore` with `dataQuality: measured`)
+override the estimate. The score is relative to this build, so the shipped ranges are
+estimates until `resguard calibrate` runs on each machine.
 
 ## Semantics
 

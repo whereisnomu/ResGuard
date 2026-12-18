@@ -1,9 +1,11 @@
 namespace ResGuard.Core.Presets;
 
-/// <summary>Root document of presets.json.</summary>
+/// <summary>Root document of presets.json (schema version 2).</summary>
 public sealed record PresetCatalog
 {
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = 2;
+
+    public CalibrationAnchor? Anchor { get; init; }
 
     public List<ResourcePreset> Presets { get; init; } = [];
 
@@ -14,13 +16,59 @@ public sealed record PresetCatalog
             preset => string.Equals(preset.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Best-effort hardware match against the installed CPU name.</summary>
+    public ResourcePreset? FindByCpu(string? cpuName)
+    {
+        if (string.IsNullOrWhiteSpace(cpuName))
+        {
+            return null;
+        }
+
+        return Presets.FirstOrDefault(preset =>
+            !string.IsNullOrWhiteSpace(preset.CpuMatch) &&
+            cpuName.Contains(preset.CpuMatch, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Point estimate of the ResGuard score for a preset, if it can be derived.</summary>
+    public double? EstimatedScore(ResourcePreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (preset.ReferencePassmarkSingleThread is not double reference ||
+            Anchor is not { PassmarkSingleThread: > 0 } anchor)
+        {
+            return null;
+        }
+
+        return anchor.ResGuardScore * reference / anchor.PassmarkSingleThread;
+    }
+
+    /// <summary>Score range for a preset: explicit measured range first, otherwise the anchor estimate ± uncertainty.</summary>
+    public (double Min, double Max)? ScoreRange(ResourcePreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+
+        if (preset.MinCpuScore is double min && preset.MaxCpuScore is double max)
+        {
+            return (min, max);
+        }
+
+        if (EstimatedScore(preset) is not double estimate || Anchor is not { } anchor)
+        {
+            return null;
+        }
+
+        double uncertainty = Math.Clamp(anchor.UncertaintyFraction, 0, 0.5);
+        return (estimate * (1 - uncertainty), estimate * (1 + uncertainty));
+    }
+
+    /// <summary>Presets whose range contains the score, closest estimate first.</summary>
     public IReadOnlyList<ResourcePreset> MatchScore(double score)
     {
         return Presets
-            .Where(preset =>
-                (preset.MinCpuScore is null || score >= preset.MinCpuScore) &&
-                (preset.MaxCpuScore is null || score <= preset.MaxCpuScore))
-            .OrderBy(preset => preset.MinCpuScore ?? double.MinValue)
+            .Select(preset => (Preset: preset, Range: ScoreRange(preset)))
+            .Where(item => item.Range is { } range && score >= range.Min && score <= range.Max)
+            .OrderBy(item => Math.Abs(((item.Range!.Value.Min + item.Range.Value.Max) / 2) - score))
+            .Select(item => item.Preset)
             .ToList();
     }
 }

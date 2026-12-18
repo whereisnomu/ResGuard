@@ -8,4 +8,7 @@
     <ProjectReference Include="..\..\src\ResGuard.Core\ResGuard.Core.csproj" />
     <ProjectReference Include="..\..\src\ResGuard.Cli\ResGuard.Cli.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\presets.json" Link="presets.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

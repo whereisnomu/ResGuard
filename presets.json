@@ -1,23 +1,178 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "anchor": {
+    "cpu": "AMD Ryzen 9 8945HX",
+    "resGuardScore": 460.78,
+    "passmarkSingleThread": 3918,
+    "measuredAt": "2026-12-19",
+    "source": "ResGuard CpuCalibrator run on the development machine; PassMark single-thread value from cpubenchmark.net (retrieved 2026-12-19)",
+    "uncertaintyFraction": 0.15
+  },
   "presets": [
     {
-      "name": "example-2core-conservative",
-      "description": "EXAMPLE ONLY - placeholder values. Replace with calibrated data in Stage 2.",
-      "minCpuScore": 0,
-      "maxCpuScore": 300,
-      "coreCount": 2,
-      "cpuPercent": 50,
-      "ramMegabytes": 1024
+      "name": "intel-celeron-n3060-2c2t",
+      "description": "Braswell netbook / thin client (2015 class)",
+      "cpuMatch": "Celeron N3060",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 625,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
     },
     {
-      "name": "example-4core-balanced",
-      "description": "EXAMPLE ONLY - placeholder values. Replace with calibrated data in Stage 2.",
-      "minCpuScore": 300,
-      "maxCpuScore": 700,
-      "coreCount": 4,
-      "cpuPercent": 60,
-      "ramMegabytes": 2048
+      "name": "intel-celeron-n3350-2c2t",
+      "description": "Apollo Lake mini PC / low-power laptop",
+      "cpuMatch": "Celeron N3350",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 800,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-celeron-n4020-2c2t",
+      "description": "Gemini Lake mini PC / budget laptop",
+      "cpuMatch": "Celeron N4020",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 1122,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-pentium-n3700-4c4t",
+      "description": "Braswell 4-core mini PC",
+      "cpuMatch": "Pentium N3700",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 631,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-celeron-j1900-4c4t",
+      "description": "Bay Trail home NAS / office mini PC",
+      "cpuMatch": "Celeron J1900",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 648,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-pentium-j3710-4c4t",
+      "description": "Braswell mini PC / NAS",
+      "cpuMatch": "Pentium J3710",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 692,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-pentium-silver-n5000-4c4t",
+      "description": "Gemini Lake 4-core mini PC",
+      "cpuMatch": "Pentium Silver N5000",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1122,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-celeron-g1840-2c2t",
+      "description": "Haswell socket 1150 office PC",
+      "cpuMatch": "Celeron G1840",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1582,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i3-5005u-2c4t",
+      "description": "Broadwell-U laptop",
+      "cpuMatch": "Core i3-5005U",
+      "cores": 2,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1126,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i3-6100u-2c4t",
+      "description": "Skylake-U laptop",
+      "cpuMatch": "Core i3-6100U",
+      "cores": 2,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1310,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-pentium-g4560-2c4t",
+      "description": "Kaby Lake budget desktop",
+      "cpuMatch": "Pentium G4560",
+      "cores": 2,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 2071,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-a4-9120e-2c2t",
+      "description": "Stoney Ridge low-power laptop",
+      "cpuMatch": "A4-9120e",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 753,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-a6-9220-2c2t",
+      "description": "Stoney Ridge laptop",
+      "cpuMatch": "A6-9220",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1153,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-a8-7600-4c4t",
+      "description": "Kaveri desktop APU",
+      "cpuMatch": "A8-7600",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1438,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-athlon-200ge-2c4t",
+      "description": "Zen budget desktop",
+      "cpuMatch": "Athlon 200GE",
+      "cores": 2,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1791,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
     }
   ]
 }

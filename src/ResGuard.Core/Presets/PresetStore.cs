@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ResGuard.Core.Validation;
 
 namespace ResGuard.Core.Presets;
@@ -6,12 +7,15 @@ namespace ResGuard.Core.Presets;
 /// <summary>Loads, validates and saves the JSON preset database.</summary>
 public static class PresetStore
 {
+    public const int CurrentSchemaVersion = 2;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
         WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     public static PresetCatalog Load(string path)
@@ -22,14 +26,14 @@ public static class PresetStore
         PresetCatalog catalog = JsonSerializer.Deserialize<PresetCatalog>(stream, JsonOptions)
             ?? throw new InvalidDataException($"Preset file '{path}' contains no catalog.");
 
-        Validate(catalog, Environment.ProcessorCount);
+        Validate(catalog);
         return catalog;
     }
 
-    public static void Save(string path, PresetCatalog catalog, int logicalProcessors)
+    public static void Save(string path, PresetCatalog catalog)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Validate(catalog, logicalProcessors);
+        Validate(catalog);
 
         string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))
@@ -41,20 +45,25 @@ public static class PresetStore
         JsonSerializer.Serialize(stream, catalog, JsonOptions);
     }
 
-    public static void Validate(PresetCatalog catalog, int logicalProcessors)
+    public static void Validate(PresetCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentOutOfRangeException.ThrowIfLessThan(logicalProcessors, 1);
 
-        if (catalog.SchemaVersion != 1)
+        if (catalog.SchemaVersion != CurrentSchemaVersion)
         {
-            throw new InvalidDataException($"Unsupported preset schema version {catalog.SchemaVersion}; expected 1.");
+            throw new InvalidDataException(
+                $"Unsupported preset schema version {catalog.SchemaVersion}; expected {CurrentSchemaVersion}.");
+        }
+
+        if (catalog.Anchor is not null)
+        {
+            ValidateAnchor(catalog.Anchor);
         }
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (ResourcePreset preset in catalog.Presets)
         {
-            Validate(preset, logicalProcessors);
+            Validate(preset, catalog.Anchor);
             if (!names.Add(preset.Name))
             {
                 throw new InvalidDataException($"Duplicate preset name '{preset.Name}'.");
@@ -62,72 +71,87 @@ public static class PresetStore
         }
     }
 
-    public static void Validate(ResourcePreset preset, int logicalProcessors)
+    public static void ValidateAnchor(CalibrationAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+
+        if (string.IsNullOrWhiteSpace(anchor.Cpu))
+        {
+            throw new InvalidDataException("Anchor CPU name must not be empty.");
+        }
+
+        if (!(anchor.ResGuardScore > 0))
+        {
+            throw new InvalidDataException("Anchor ResGuard score must be positive.");
+        }
+
+        if (!(anchor.PassmarkSingleThread > 0))
+        {
+            throw new InvalidDataException("Anchor PassMark single-thread value must be positive.");
+        }
+
+        if (anchor.UncertaintyFraction is < 0 or > 0.5)
+        {
+            throw new InvalidDataException("Anchor uncertainty must be in [0, 0.5].");
+        }
+    }
+
+    public static void Validate(ResourcePreset preset, CalibrationAnchor? anchor)
     {
         ArgumentNullException.ThrowIfNull(preset);
+
         if (string.IsNullOrWhiteSpace(preset.Name))
         {
             throw new InvalidDataException("Preset name must not be empty.");
         }
 
-        if (preset.CoreCount is int coreCount)
+        if (preset.Cores is int cores)
         {
-            if (coreCount < 1 || coreCount > logicalProcessors)
+            if (cores < 1)
             {
-                throw new InvalidDataException(
-                    $"Preset '{preset.Name}': core count must be in 1..{logicalProcessors}.");
+                throw new InvalidDataException($"Preset '{preset.Name}': cores must be positive.");
+            }
+
+            if (preset.Threads is int threads && cores > threads)
+            {
+                throw new InvalidDataException($"Preset '{preset.Name}': cores cannot exceed threads.");
             }
         }
 
-        if (preset.Cores is { Count: > 0 } cores)
+        if (preset.Threads is int threadCount && threadCount < 1)
         {
-            if (preset.CoreCount is not null)
-            {
-                throw new InvalidDataException(
-                    $"Preset '{preset.Name}': CoreCount and Cores are mutually exclusive.");
-            }
-
-            if (logicalProcessors <= 64)
-            {
-                LimitPolicy.BuildAffinityMask(cores, logicalProcessors);
-            }
-            else if (cores.Any(core => core < 0 || core >= logicalProcessors))
-            {
-                throw new InvalidDataException(
-                    $"Preset '{preset.Name}': core index is outside 0..{logicalProcessors - 1}.");
-            }
+            throw new InvalidDataException($"Preset '{preset.Name}': threads must be positive.");
         }
 
-        int selectedCores = preset.Cores is { Count: > 0 } explicitCores
-            ? explicitCores.Distinct().Count()
-            : preset.CoreCount ?? logicalProcessors;
-
-        if (preset.CpuPercent is double cpuPercent)
-        {
-            if (double.IsNaN(cpuPercent) || cpuPercent <= 0 || cpuPercent > 100)
-            {
-                throw new InvalidDataException(
-                    $"Preset '{preset.Name}': CPU percent must be in (0, 100].");
-            }
-
-            if (cpuPercent / 100.0 * selectedCores < LimitPolicy.MinimumCpuShareOfOneCore)
-            {
-                double minimum = LimitPolicy.MinimumCpuPercentOfSelectedCores(selectedCores);
-                throw new InvalidDataException(
-                    $"Preset '{preset.Name}': CPU limit is below 5% of one logical core; minimum is {minimum:0.###}%.");
-            }
-        }
-
-        if (preset.RamMegabytes is ulong ramMegabytes && ramMegabytes < LimitPolicy.MinimumRamMegabytes)
+        if (preset.TypicalRamMegabytes is ulong ram && ram < LimitPolicy.MinimumRamMegabytes)
         {
             throw new InvalidDataException(
-                $"Preset '{preset.Name}': RAM limit must be at least {LimitPolicy.MinimumRamMegabytes} MB.");
+                $"Preset '{preset.Name}': typical RAM must be at least {LimitPolicy.MinimumRamMegabytes} MB.");
         }
 
-        if (preset.MinCpuScore is double min && preset.MaxCpuScore is double max && min > max)
+        if (preset.ReferencePassmarkSingleThread is double reference && !(reference > 0))
+        {
+            throw new InvalidDataException($"Preset '{preset.Name}': reference PassMark value must be positive.");
+        }
+
+        bool hasMin = preset.MinCpuScore is not null;
+        bool hasMax = preset.MaxCpuScore is not null;
+        if (hasMin != hasMax)
+        {
+            throw new InvalidDataException(
+                $"Preset '{preset.Name}': MinCpuScore and MaxCpuScore must be set together.");
+        }
+
+        if (hasMin && hasMax && preset.MinCpuScore > preset.MaxCpuScore)
         {
             throw new InvalidDataException(
                 $"Preset '{preset.Name}': MinCpuScore must not exceed MaxCpuScore.");
+        }
+
+        if (!hasMin && (preset.ReferencePassmarkSingleThread is null || anchor is null))
+        {
+            throw new InvalidDataException(
+                $"Preset '{preset.Name}': needs an explicit score range or a reference PassMark value plus a catalog anchor.");
         }
     }
 }

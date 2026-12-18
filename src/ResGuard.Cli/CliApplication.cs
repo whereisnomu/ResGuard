@@ -16,6 +16,7 @@ internal static class CliApplication
         {
             "help" or "-h" or "--help" => PrintHelpAndReturn(),
             "calibrate" => CalibrateCommand.Run(args[1..]),
+            "presets" => PresetsCommand.Run(args[1..]),
             "launch" => LaunchCommand.Run(args[1..]),
             _ => LaunchCommand.Run(args),
         };
@@ -29,6 +30,7 @@ internal static class CliApplication
         Console.WriteLine("  resguard launch <exe> [options] [-- <target arguments>]");
         Console.WriteLine("  resguard <exe> [options] [-- <target arguments>]");
         Console.WriteLine("  resguard calibrate [--preset-file <path>]");
+        Console.WriteLine("  resguard presets list|show <name> [--preset-file <path>]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --cores <list>        Explicit logical CPUs, e.g. 0,2,4 or 0-3");

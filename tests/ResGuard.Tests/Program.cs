@@ -30,6 +30,7 @@ internal static class Program
         CommandLineTests.Run(runner);
         ProcessLauncherTests.Run(runner);
         PresetTests.Run(runner);
+        PresetAdvisorTests.Run(runner);
         CalibrationTests.Run(runner);
 
         if (integration)

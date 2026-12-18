@@ -1,3 +1,4 @@
+using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Presets;
@@ -43,16 +44,52 @@ internal static class LaunchCommand
     private static LaunchOptions BuildOptions(LaunchArguments parsed)
     {
         ResourcePreset? preset = null;
+        PresetCatalog? catalog = null;
         if (parsed.PresetName is not null)
         {
             string path = parsed.PresetFile ?? "presets.json";
-            PresetCatalog catalog = PresetStore.Load(path);
+            catalog = PresetStore.Load(path);
             preset = catalog.Find(parsed.PresetName)
                 ?? throw new ArgumentException($"Preset '{parsed.PresetName}' was not found in '{path}'.");
         }
 
-        List<int>? cores = parsed.Cores ?? preset?.Cores;
-        int? coreCount = parsed.CoreCount ?? preset?.CoreCount;
+        List<int>? cores = parsed.Cores;
+        int? coreCount = parsed.CoreCount;
+        double? cpuPercent = parsed.CpuPercent;
+        ulong? ramMegabytes = parsed.RamMegabytes;
+
+        if (preset is not null)
+        {
+            double score = catalog!.EstimatedScore(preset)
+                ?? throw new ArgumentException(
+                    $"Preset '{preset.Name}' has no CPU score. Add a reference value or an explicit range.");
+
+            int processors = Environment.ProcessorCount;
+            int presetThreads = Math.Min(preset.Threads ?? processors, processors);
+            ulong machineRam = SystemInfo.GetTotalRamMegabytes();
+            ulong presetRam = Math.Min(preset.TypicalRamMegabytes ?? machineRam, machineRam);
+
+            PresetRecommendation recommendation = PresetAdvisor.Recommend(
+                score,
+                Math.Max(1, presetThreads),
+                presetRam,
+                preset.Name);
+
+            Console.WriteLine(
+                $"Preset '{preset.Name}' ({preset.CpuMatch ?? "generic"}): " +
+                $"{recommendation.CoreCount} core(s), CPU {recommendation.CpuPercent:0.##}% of them, " +
+                $"RAM {recommendation.RamMegabytes} MB");
+            Console.WriteLine();
+
+            if (cores is null && coreCount is null)
+            {
+                cores = Enumerable.Range(0, recommendation.CoreCount).ToList();
+            }
+
+            cpuPercent ??= recommendation.CpuPercent;
+            ramMegabytes ??= recommendation.RamMegabytes;
+        }
+
         if (cores is not null && coreCount is not null)
         {
             throw new ArgumentException("Both Cores and CoreCount are configured; the preset file is invalid.");
@@ -77,8 +114,8 @@ internal static class LaunchCommand
             ExecutablePath = parsed.ExecutablePath!,
             Arguments = parsed.TargetArguments,
             CoreIndices = coreIndices,
-            CpuPercent = parsed.CpuPercent ?? preset?.CpuPercent,
-            RamMegabytes = parsed.RamMegabytes ?? preset?.RamMegabytes,
+            CpuPercent = cpuPercent,
+            RamMegabytes = ramMegabytes,
             KillOnJobClose = parsed.KillOnClose,
             CreateNewConsole = parsed.NewConsole,
             WorkingDirectory = parsed.WorkingDirectory,
