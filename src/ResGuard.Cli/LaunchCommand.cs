@@ -1,0 +1,129 @@
+using ResGuard.Core.Jobs;
+using ResGuard.Core.Launch;
+using ResGuard.Core.Presets;
+
+namespace ResGuard.Cli;
+
+internal static class LaunchCommand
+{
+    public static int Run(string[] args)
+    {
+        LaunchArguments parsed = LaunchArguments.Parse(args);
+        if (parsed.ShowHelp)
+        {
+            CliApplication.PrintHelp();
+            return 0;
+        }
+
+        if (parsed.ExecutablePath is null)
+        {
+            throw new ArgumentException("Target executable path is required.");
+        }
+
+        LaunchOptions options = BuildOptions(parsed);
+        LaunchPlan plan = LaunchPlan.Create(options);
+        PrintPlan(plan);
+
+        using LaunchResult result = ProcessLauncher.Start(plan);
+        Console.WriteLine($"Started target as PID {result.ProcessId}.");
+        Console.WriteLine(plan.Limits.KillOnJobClose
+            ? "Press Ctrl+C to terminate the governed process tree."
+            : "Press Ctrl+C to release the limits and leave the target running.");
+        Console.WriteLine();
+
+        using var cancellation = new ConsoleCancellation(result, plan.Limits.KillOnJobClose);
+        result.WaitForExit();
+        int exitCode = result.ExitCode;
+
+        PrintSnapshot(result.Snapshot());
+        Console.WriteLine($"Target exited with code {exitCode}.");
+        return exitCode;
+    }
+
+    private static LaunchOptions BuildOptions(LaunchArguments parsed)
+    {
+        ResourcePreset? preset = null;
+        if (parsed.PresetName is not null)
+        {
+            string path = parsed.PresetFile ?? "presets.json";
+            PresetCatalog catalog = PresetStore.Load(path);
+            preset = catalog.Find(parsed.PresetName)
+                ?? throw new ArgumentException($"Preset '{parsed.PresetName}' was not found in '{path}'.");
+        }
+
+        List<int>? cores = parsed.Cores ?? preset?.Cores;
+        int? coreCount = parsed.CoreCount ?? preset?.CoreCount;
+        if (cores is not null && coreCount is not null)
+        {
+            throw new ArgumentException("Both Cores and CoreCount are configured; the preset file is invalid.");
+        }
+
+        IReadOnlyList<int> coreIndices;
+        if (cores is not null)
+        {
+            coreIndices = cores;
+        }
+        else if (coreCount is int count)
+        {
+            coreIndices = Enumerable.Range(0, count).ToList();
+        }
+        else
+        {
+            coreIndices = Array.Empty<int>();
+        }
+
+        return new LaunchOptions
+        {
+            ExecutablePath = parsed.ExecutablePath!,
+            Arguments = parsed.TargetArguments,
+            CoreIndices = coreIndices,
+            CpuPercent = parsed.CpuPercent ?? preset?.CpuPercent,
+            RamMegabytes = parsed.RamMegabytes ?? preset?.RamMegabytes,
+            KillOnJobClose = parsed.KillOnClose,
+            CreateNewConsole = parsed.NewConsole,
+            WorkingDirectory = parsed.WorkingDirectory,
+        };
+    }
+
+    private static void PrintPlan(LaunchPlan plan)
+    {
+        Console.WriteLine($"Target            : {plan.Options.ExecutablePath}");
+        Console.WriteLine(
+            $"Target arguments  : {(plan.Options.Arguments.Count == 0 ? "(none)" : string.Join(' ', plan.Options.Arguments))}");
+        Console.WriteLine($"Logical processors: {plan.TotalLogicalProcessors}");
+
+        if (plan.AffinityRestricted)
+        {
+            Console.WriteLine($"Selected cores    : {plan.SelectedCoreCount} ({OutputFormat.CoreList(plan.Options.CoreIndices)})");
+            Console.WriteLine($"Affinity mask     : 0x{plan.Limits.AffinityMask.ToUInt64():X16}");
+        }
+        else
+        {
+            Console.WriteLine($"Selected cores    : all ({plan.SelectedCoreCount})");
+        }
+
+        if (plan.CpuLimited)
+        {
+            Console.WriteLine(
+                $"CPU hard cap      : {plan.EffectivePercentOfSelectedCores:0.##}% of selected cores = " +
+                $"{plan.EffectivePercentOfSystem:0.##}% of system (Windows rate {plan.CpuRateHundredths})");
+        }
+        else
+        {
+            Console.WriteLine("CPU hard cap      : none");
+        }
+
+        Console.WriteLine(plan.JobMemoryLimitBytes > 0
+            ? $"RAM limit         : {plan.JobMemoryLimitBytes / (1024.0 * 1024.0):0.#} MiB"
+            : "RAM limit         : none");
+        Console.WriteLine($"Kill on close     : {(plan.Limits.KillOnJobClose ? "yes" : "no")}");
+        Console.WriteLine();
+    }
+
+    private static void PrintSnapshot(JobSnapshot snapshot)
+    {
+        Console.WriteLine($"Job CPU time      : {snapshot.TotalCpuTime:hh\\:mm\\:ss\\.fff}");
+        Console.WriteLine($"Peak job memory   : {snapshot.PeakJobMemoryUsed / (1024.0 * 1024.0):0.#} MiB");
+        Console.WriteLine($"Processes         : {snapshot.TotalProcesses} total, {snapshot.ActiveProcesses} active");
+    }
+}

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ResGuard.Core</RootNamespace>
+    <AssemblyName>ResGuard.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

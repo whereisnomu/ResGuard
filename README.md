@@ -2,15 +2,178 @@
 
 Windows resource governor for CPU, RAM and (later) GPU limits.
 
-Stage 1 (current): console launcher built on Windows Job Objects.
-Stage 2 (next): CPU calibrator and JSON preset database.
-Stage 3: GUI, shortcuts and watchdog.
-Stage 4: graphics module, FPS/VRAM limiter and overlay.
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 1 | CLI + Windows Job Objects core | implemented |
+| 2 | CPU calibrator + JSON preset database | structure implemented |
+| 3 | GUI, shortcuts, watchdog | pending |
+| 4 | Graphics module, FPS/VRAM limiter, overlay | pending |
 
-## Safety rules baked into the tool
+## Stack choice
 
-- CPU hard cap can never be configured below 5% of a single logical core.
-- RAM limit can never be configured below 512 MB.
-- `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` is opt-in (`--kill-on-close`), so closing
-  the launcher releases limits without killing the target by default.
-- All child processes of the target stay inside the same Job Object.
+The core and CLI are **C# on .NET 8**, not C++20:
+
+- All required Job Object APIs (`CreateJobObjectW`, `SetInformationJobObject`,
+  `AssignProcessToJobObject`, `CreateProcessW` + `CREATE_SUSPENDED`, `ResumeThread`)
+  are fully reachable through `DllImport`, and the .NET 8 runtime ships
+  `SafeProcessHandle`, so handle lifetime and finalization already follow the
+  Windows rules. Struct layout is pinned explicitly with `StructLayout` and
+  verified by tests against the x64 ABI.
+- The GUI (WPF or Avalonia) will live in the same managed solution and can reuse
+  the Core library directly, with no interop boundary between UI and limiter.
+- The Stage 4 graphics hook is the only part that must be native. It will be a
+  separate C++20 DLL with a narrow C ABI (`ResGuard.Hook.dll`), loaded only by the
+  target process. Keeping it separate also makes the "CPU/RAM only, no injection"
+  anti-cheat mode a simple deployment decision instead of a compile-time fork.
+
+C++20 for the whole product would make the Win32 core marginally simpler but make
+the UI and preset tooling slower to build and harder to maintain. C# for the
+product plus C++ for the injected hook is the split with the lowest total cost.
+
+## Solution tree
+
+```text
+resguard/
+  ResGuard.sln
+  Directory.Build.props
+  presets.json
+  README.md
+  src/
+    ResGuard.Core/
+      Jobs/
+        JobObject.cs            # job lifetime, limits, accounting
+        JobLimits.cs
+        JobObjectInfo.cs        # Win32 structs, constants, info classes
+        NativeMethods.cs        # kernel32 P/Invoke declarations
+        SafeJobHandle.cs
+        JobSnapshot.cs
+      Launch/
+        LaunchOptions.cs        # user intent
+        LaunchPlan.cs           # validation, affinity/rate conversion
+        ProcessLauncher.cs      # CREATE_SUSPENDED -> assign -> ResumeThread
+        LaunchResult.cs         # owned process + job, wait/exit/terminate
+      Presets/
+        ResourcePreset.cs
+        PresetCatalog.cs
+        PresetStore.cs          # JSON load/save + safety validation
+      Calibration/
+        CpuCalibrator.cs        # real single-thread micro-benchmark
+        CpuCalibrationResult.cs
+      Validation/
+        LimitPolicy.cs          # 5%-of-one-core and 512-MB floors, units
+    ResGuard.Cli/
+      Program.cs
+      CliApplication.cs
+      LaunchArguments.cs
+      LaunchCommand.cs
+      CalibrateCommand.cs
+      ConsoleCancellation.cs
+      OutputFormat.cs
+  tests/
+    ResGuard.Tests/             # dependency-free console test runner + fixtures
+      Program.cs                # tests; also stress/allocate/report fixtures
+      TestRunner.cs
+      NativeLayoutTests.cs
+      LimitPolicyTests.cs
+      LaunchPlanTests.cs
+      CommandLineTests.cs
+      PresetTests.cs
+      CalibrationTests.cs
+      JobIntegrationTests.cs
+```
+
+## Build
+
+Requires Windows x64, .NET 8 SDK (or a newer SDK with the .NET 8 targeting pack)
+and no NuGet packages.
+
+```powershell
+dotnet build ResGuard.sln -c Release
+```
+
+## Run
+
+Notepad with one core, a 25% cap of that core and 512 MB of RAM:
+
+```powershell
+dotnet run --project src/ResGuard.Cli -c Release -- launch C:\Windows\System32\notepad.exe --cores 0 --cpu-percent 25 --ram-mb 512
+```
+
+CPU stress with a hard cap, 10 seconds (the fixture is in the test project):
+
+```powershell
+dotnet run --project src/ResGuard.Cli -c Release -- launch tests\ResGuard.Tests\bin\Release\net8.0-windows\ResGuard.Tests.exe --cores 0 --cpu-percent 50 --ram-mb 512 -- stress --seconds 10
+```
+
+RAM limit demonstration (1 GB requested under a 512 MB job limit):
+
+```powershell
+dotnet run --project src/ResGuard.Cli -c Release -- launch tests\ResGuard.Tests\bin\Release\net8.0-windows\ResGuard.Tests.exe --cores 0 --ram-mb 512 -- allocate --mb 1024
+```
+
+Terminate the whole tree when the launcher closes:
+
+```powershell
+dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --kill-on-close
+```
+
+Calibration and preset matching:
+
+```powershell
+dotnet run --project src/ResGuard.Cli -c Release -- calibrate --preset-file presets.json
+dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --preset example-2core-conservative
+```
+
+## Semantics
+
+- `--cores` is an explicit CPU list (`0,2,4` or `0-3`); `--core-count N` uses
+  logical CPUs `0..N-1`. They are mutually exclusive.
+- `--cpu-percent` is a percentage of the **selected cores**, not of the whole
+  machine. With 2 of 16 cores selected, 100% becomes the Windows job rate 1250
+  (12.5% of total system capacity). The CLI prints both the requested and the
+  quantized effective value.
+- Windows Job Objects only support one processor group in this stage: the
+  machine must report at most 64 logical processors to use core selection.
+- `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` is opt-in via `--kill-on-close`. Without
+  it, Ctrl+C clears the limits and leaves the target running.
+- Every descendant of the target inherits the job unless it explicitly breaks
+  away; breakaway is not enabled by this tool.
+- The job memory limit is aggregate committed memory (`JobMemoryLimit`), not
+  private working set.
+
+## Safety floors
+
+Enforced in `LimitPolicy`, `LaunchPlan` and `PresetStore`:
+
+- CPU: at least 5% of one logical core (0.05 core). For N selected cores the
+  minimum configured percentage is `5 / N`.
+- RAM: at least 512 MB.
+
+These prevent a configuration that starves the Windows shell or the GPU driver
+of the resources needed to paint the screen.
+
+## How the later TZ requirements map here
+
+- **Watchdog (Stage 3):** `JobObject.ClearLimits()` and
+  `LaunchResult.ReleaseLimits()` are the rollback primitives. The watchdog
+  process will open the same job by name and clear or terminate it within the
+  one-second budget. GPU registry/NVAPI rollback will be added with the Stage 4
+  module.
+- **Anti-cheat compatibility (Stage 3/4):** Stage 1 performs no injection. The
+  planned `ResGuard.Hook.dll` stays optional, and the UI will expose the
+  kernel-anti-cheat warning and the "CPU/RAM only" mode. Nothing here loads code
+  into another process.
+- **System lockout protection:** the 5%-of-one-core and 512-MB floors are
+  implemented and test-covered now, not deferred to the UI.
+
+## Tests
+
+```powershell
+dotnet run --project tests/ResGuard.Tests -c Release
+```
+
+Process-launching lifecycle tests are opt-in:
+
+```powershell
+dotnet run --project tests/ResGuard.Tests -c Release -- --integration
+```

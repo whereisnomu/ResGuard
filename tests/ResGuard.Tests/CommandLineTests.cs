@@ -1,0 +1,57 @@
+using ResGuard.Cli;
+
+namespace ResGuard.Tests;
+
+internal static class CommandLineTests
+{
+    public static void Run(TestRunner runner)
+    {
+        runner.Run("cli: parses launch options and target arguments", () =>
+        {
+            LaunchArguments parsed = LaunchArguments.Parse(
+            [
+                @"C:\Windows\System32\notepad.exe",
+                "--cores", "0-2,4",
+                "--cpu-percent", "25",
+                "--ram-mb=1024",
+                "--kill-on-close",
+                "--", "-foo", "bar baz",
+            ]);
+
+            Assert.Equal(@"C:\Windows\System32\notepad.exe", parsed.ExecutablePath);
+            Assert.Equal("0,1,2,4", string.Join(',', parsed.Cores!));
+            Assert.Equal(25.0, parsed.CpuPercent!.Value);
+            Assert.Equal(1024UL, parsed.RamMegabytes!.Value);
+            Assert.True(parsed.KillOnClose, "kill-on-close should be set.");
+            Assert.Equal("-foo|bar baz", string.Join('|', parsed.TargetArguments));
+        });
+
+        runner.Run("cli: accepts a comma decimal separator", () =>
+        {
+            LaunchArguments parsed = LaunchArguments.Parse([@"C:\x.exe", "--cpu-percent", "12,5"]);
+            Assert.Equal(12.5, parsed.CpuPercent!.Value);
+        });
+
+        runner.Run("cli: rejects unknown options", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--bogus"]));
+        });
+
+        runner.Run("cli: rejects cores together with core-count", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse(
+                [@"C:\x.exe", "--cores", "0", "--core-count", "1"]));
+        });
+
+        runner.Run("cli: rejects preset-file without preset", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse(
+                [@"C:\x.exe", "--preset-file", "presets.json"]));
+        });
+
+        runner.Run("cli: rejects a second executable path", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\a.exe", @"C:\b.exe"]));
+        });
+    }
+}

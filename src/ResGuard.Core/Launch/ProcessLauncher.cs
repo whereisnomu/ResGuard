@@ -1,0 +1,165 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+using ResGuard.Core.Jobs;
+
+namespace ResGuard.Core.Launch;
+
+public static class ProcessLauncher
+{
+    /// <summary>
+    /// Creates the target suspended, assigns it to a fully configured Job Object,
+    /// and only then resumes it. On any failure the target and the job are terminated.
+    /// </summary>
+    public static LaunchResult Start(LaunchPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var job = JobObject.Create();
+        try
+        {
+            job.ApplyLimits(plan.Limits);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
+
+        var startupInfo = new STARTUPINFO
+        {
+            cb = (uint)Marshal.SizeOf<STARTUPINFO>(),
+        };
+
+        string commandLine = BuildCommandLine(plan.Options.ExecutablePath, plan.Options.Arguments);
+
+        uint creationFlags = ProcessCreationFlags.Suspended | ProcessCreationFlags.UnicodeEnvironment;
+        if (plan.Options.CreateNewConsole)
+        {
+            creationFlags |= ProcessCreationFlags.NewConsole;
+        }
+
+        PROCESS_INFORMATION processInformation = default;
+        bool created;
+        IntPtr commandLineBuffer = Marshal.StringToHGlobalUni(commandLine);
+        try
+        {
+            created = NativeMethods.CreateProcessW(
+                plan.Options.ExecutablePath,
+                commandLineBuffer,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                bInheritHandles: false,
+                creationFlags,
+                IntPtr.Zero,
+                plan.Options.WorkingDirectory,
+                ref startupInfo,
+                out processInformation);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(commandLineBuffer);
+        }
+
+        if (!created)
+        {
+            int error = Marshal.GetLastWin32Error();
+            job.Dispose();
+            throw new Win32Exception(
+                error,
+                $"CreateProcessW failed for '{plan.Options.ExecutablePath}'.");
+        }
+
+        var processHandle = new SafeProcessHandle(processInformation.hProcess, ownsHandle: true);
+        try
+        {
+            job.AssignProcess(processHandle);
+
+            uint previousSuspendCount = NativeMethods.ResumeThread(processInformation.hThread);
+            if (previousSuspendCount == uint.MaxValue)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "ResumeThread failed.");
+            }
+
+            return new LaunchResult(job, processHandle, (int)processInformation.dwProcessId);
+        }
+        catch
+        {
+            NativeMethods.TerminateProcess(processHandle, 1);
+            try
+            {
+                job.Terminate(1);
+            }
+            catch (Win32Exception)
+            {
+                // Best-effort cleanup: the original failure is more useful.
+            }
+
+            processHandle.Dispose();
+            job.Dispose();
+            throw;
+        }
+        finally
+        {
+            if (processInformation.hThread != IntPtr.Zero)
+            {
+                NativeMethods.CloseHandle(processInformation.hThread);
+            }
+        }
+    }
+
+    public static LaunchResult Start(LaunchOptions options) => Start(LaunchPlan.Create(options));
+
+    internal static string BuildCommandLine(string executablePath, IReadOnlyList<string> arguments)
+    {
+        var builder = new StringBuilder();
+        builder.Append(QuoteArgument(executablePath));
+        foreach (string argument in arguments)
+        {
+            builder.Append(' ').Append(QuoteArgument(argument));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Quotes one argument using the CommandLineToArgvW rules.</summary>
+    internal static string QuoteArgument(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (value.Length > 0 && value.IndexOfAny([' ', '\t', '\n', '\v', '"']) < 0)
+        {
+            return value;
+        }
+
+        var builder = new StringBuilder(value.Length + 2);
+        builder.Append('"');
+        int backslashes = 0;
+        foreach (char character in value)
+        {
+            if (character == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+
+            if (character == '"')
+            {
+                builder.Append('\\', (backslashes * 2) + 1);
+                builder.Append('"');
+            }
+            else
+            {
+                builder.Append('\\', backslashes);
+                builder.Append(character);
+            }
+
+            backslashes = 0;
+        }
+
+        builder.Append('\\', backslashes * 2);
+        builder.Append('"');
+        return builder.ToString();
+    }
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ResGuard.Cli</RootNamespace>
+    <AssemblyName>resguard</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />
+  </ItemGroup>
+</Project>

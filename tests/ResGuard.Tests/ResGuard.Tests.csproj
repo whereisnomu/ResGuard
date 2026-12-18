@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ResGuard.Tests</RootNamespace>
+    <AssemblyName>ResGuard.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ResGuard.Core\ResGuard.Core.csproj" />
+    <ProjectReference Include="..\..\src\ResGuard.Cli\ResGuard.Cli.csproj" />
+  </ItemGroup>
+</Project>

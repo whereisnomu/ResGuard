@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "name": "example-2core-conservative",
+      "description": "EXAMPLE ONLY - placeholder values. Replace with calibrated data in Stage 2.",
+      "minCpuScore": 0,
+      "maxCpuScore": 300,
+      "coreCount": 2,
+      "cpuPercent": 50,
+      "ramMegabytes": 1024
+    },
+    {
+      "name": "example-4core-balanced",
+      "description": "EXAMPLE ONLY - placeholder values. Replace with calibrated data in Stage 2.",
+      "minCpuScore": 300,
+      "maxCpuScore": 700,
+      "coreCount": 4,
+      "cpuPercent": 60,
+      "ramMegabytes": 2048
+    }
+  ]
+}
