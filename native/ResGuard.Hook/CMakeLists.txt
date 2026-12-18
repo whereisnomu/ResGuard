@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.20)
+project(ResGuard.Hook LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(ResGuard.Hook SHARED
+    src/dllmain.cpp
+    src/ipc.cpp
+    src/present_hook.cpp
+)
+
+target_include_directories(ResGuard.Hook PRIVATE src)
+target_compile_definitions(ResGuard.Hook PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    _WIN32_WINNT=0x0A00
+    UNICODE
+    _UNICODE
+)
+target_link_libraries(ResGuard.Hook PRIVATE d3d11 dxgi winmm)
+
+if(MSVC)
+    target_compile_options(ResGuard.Hook PRIVATE /W4 /permissive- /EHsc)
+endif()
+
+set_target_properties(ResGuard.Hook PROPERTIES
+    OUTPUT_NAME "ResGuard.Hook"
+    PREFIX ""
+)

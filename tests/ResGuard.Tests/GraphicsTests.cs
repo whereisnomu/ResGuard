@@ -1,0 +1,168 @@
+using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+using ResGuard.Core.Graphics;
+using ResGuard.Core.Watchdog;
+
+namespace ResGuard.Tests;
+
+internal static class GraphicsTests
+{
+    public static void Run(TestRunner runner, bool integration)
+    {
+        runner.Run("graphics: shared state layout matches the native ABI", () =>
+        {
+            Assert.Equal(72, Marshal.SizeOf<HookSharedStateNative>());
+            Assert.Equal(0, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.Magic)).ToInt32());
+            Assert.Equal(12, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.Flags)).ToInt32());
+            Assert.Equal(16, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.TargetFps)).ToInt32());
+            Assert.Equal(24, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.FrameCount)).ToInt32());
+            Assert.Equal(40, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.VramUsedBytes)).ToInt32());
+            Assert.Equal(64, Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.Status)).ToInt32());
+        });
+
+        runner.Run("graphics: hook channel reads and writes the shared state", () =>
+        {
+            int fakePid = int.MaxValue - Random.Shared.Next(1, 100_000);
+            string name = HookProtocol.SharedMemoryName(fakePid);
+            using MemoryMappedFile mapping = MemoryMappedFile.CreateNew(name, 4096, MemoryMappedFileAccess.ReadWrite);
+            using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(
+                0, HookProtocol.SharedStateSize, MemoryMappedFileAccess.ReadWrite);
+            var state = new HookSharedStateNative
+            {
+                Magic = HookProtocol.Magic,
+                Version = HookProtocol.Version,
+                Size = HookProtocol.SharedStateSize,
+                Status = (uint)HookStatus.Ready,
+            };
+            view.Write(0, ref state);
+
+            using HookChannel channel = HookChannel.Open(fakePid, TimeSpan.FromSeconds(2));
+            channel.TargetFps = 60;
+            channel.LimiterEnabled = true;
+
+            HookStats stats = channel.Read();
+            Assert.Equal(60u, stats.TargetFps);
+            Assert.True(stats.LimiterEnabled, "The limiter flag should be set.");
+            Assert.Equal(HookStatus.Ready, stats.Status);
+
+            channel.LimiterEnabled = false;
+            Assert.True(!channel.Read().LimiterEnabled, "The limiter flag should be cleared.");
+        });
+
+        runner.Run("graphics: GPU preference is written, read and restored", () =>
+        {
+            string fakeExe = Path.Combine(Path.GetTempPath(), $"resguard-gpu-{Guid.NewGuid():N}.exe");
+            RegistryValueSnapshot snapshot = UserGpuPreferences.Capture(fakeExe);
+            try
+            {
+                UserGpuPreferences.Apply(fakeExe, GpuPreference.Integrated);
+                Assert.Equal(GpuPreference.Integrated, UserGpuPreferences.Read(fakeExe));
+
+                UserGpuPreferences.Apply(fakeExe, GpuPreference.Discrete);
+                Assert.Equal(GpuPreference.Discrete, UserGpuPreferences.Read(fakeExe));
+            }
+            finally
+            {
+                snapshot.Restore();
+            }
+        });
+
+        runner.Run("graphics: GPU preference preserves unrelated tokens", () =>
+        {
+            Assert.Equal(
+                "SwapEffectUpgradeEnable=1;GpuPreference=2;",
+                UserGpuPreferences.BuildValue("SwapEffectUpgradeEnable=1;GpuPreference=1;", GpuPreference.Discrete));
+            Assert.Equal(
+                "SwapEffectUpgradeEnable=1;",
+                UserGpuPreferences.BuildValue("SwapEffectUpgradeEnable=1;GpuPreference=1;", GpuPreference.SystemDefault));
+            Assert.Equal(
+                GpuPreference.Integrated,
+                UserGpuPreferences.Parse("SwapEffectUpgradeEnable=1;GpuPreference=1;"));
+            Assert.Equal(GpuPreference.SystemDefault, UserGpuPreferences.Parse(null));
+        });
+
+        runner.Run("graphics: anti-cheat module names are classified", () =>
+        {
+            Assert.True(AntiCheatDetector.IsProtectedModuleName("EasyAntiCheat.exe"), "EAC should be protected.");
+            Assert.True(AntiCheatDetector.IsProtectedModuleName("vgk.dll"), "Vanguard kernel module should be protected.");
+            Assert.True(AntiCheatDetector.IsProtectedModuleName("BEService.exe"), "BattlEye should be protected.");
+            Assert.True(!AntiCheatDetector.IsProtectedModuleName("kernel32.dll"), "kernel32 is not anti-cheat.");
+            Assert.True(!AntiCheatDetector.IsProtectedModuleName("notepad.exe"), "notepad is not anti-cheat.");
+        });
+
+        RunAntiCheatDirectory(runner);
+
+        runner.Run("graphics: injector refuses the current process", () =>
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                DllInjector.Inject(Environment.ProcessId, Path.Combine(Path.GetTempPath(), "whatever.dll")));
+        });
+
+        if (!integration)
+        {
+            return;
+        }
+
+        runner.Run("graphics: injects the hook into an owned process", () =>
+        {
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
+            if (!File.Exists(hookDll))
+            {
+                Console.WriteLine("      (skipped: ResGuard.Hook.dll is not present in the test output)");
+                return;
+            }
+
+            using Process target = Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                Arguments = "/d /c ping -n 60 127.0.0.1",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })!;
+
+            try
+            {
+                Thread.Sleep(500);
+                IntPtr module = DllInjector.Inject(target.Id, hookDll);
+                Assert.True(module != IntPtr.Zero, "Injection should return the module base.");
+
+                using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
+                HookStats stats = channel.Read();
+                Assert.Equal(HookStatus.Ready, stats.Status);
+            }
+            finally
+            {
+                if (!target.HasExited)
+                {
+                    target.Kill();
+                }
+            }
+        });
+    }
+
+    private static void RunAntiCheatDirectory(TestRunner runner)
+    {
+        runner.Run("graphics: anti-cheat directories are detected", () =>
+        {
+            string directory = Path.Combine(Path.GetTempPath(), $"resguard-ac-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string executable = Path.Combine(directory, "game.exe");
+                File.WriteAllText(executable, string.Empty);
+
+                AntiCheatReport clean = AntiCheatDetector.InspectDirectory(executable);
+                Assert.True(!clean.IsProtected, $"A clean directory should not be protected: {clean.Reason}");
+
+                Directory.CreateDirectory(Path.Combine(directory, "EasyAntiCheat"));
+                AntiCheatReport protectedReport = AntiCheatDetector.InspectDirectory(executable);
+                Assert.True(protectedReport.IsProtected, "EasyAntiCheat should be detected.");
+            }
+            finally
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        });
+    }
+}

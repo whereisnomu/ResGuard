@@ -51,6 +51,18 @@ internal sealed class LaunchSession : IDisposable
 
     public void WaitForExit() => _result.WaitForExit();
 
+    /// <summary>Adds a captured setting to the watchdog journal before it is changed.</summary>
+    public void AppendJournal(RegistryValueSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ResourceJournal journal = ResourceJournal.Load(_journalPath);
+        journal = journal with
+        {
+            RegistryValues = [.. journal.RegistryValues, snapshot],
+        };
+        journal.Save(_journalPath);
+    }
+
     public static LaunchSession Start(LaunchPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);

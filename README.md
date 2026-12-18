@@ -7,7 +7,7 @@ Windows resource governor for CPU, RAM and (later) GPU limits.
 | 1 | CLI + Windows Job Objects core | implemented |
 | 2 | CPU calibrator + JSON preset database | implemented |
 | 3 | GUI, shortcuts, watchdog | implemented (GPU rollback pending Stage 4) |
-| 4 | Graphics module, FPS/VRAM limiter, overlay | pending |
+| 4 | Graphics module, FPS/VRAM limiter, overlay | implemented with documented limits |
 
 ## Stack choice
 
@@ -23,10 +23,10 @@ The core and CLI are **C# on .NET 8**, not C++20:
   Desktop runtime, needs no NuGet packages, and reuses the Core library directly,
   with no interop boundary between UI and limiter. Avalonia would add a package
   dependency without a benefit for a Windows-only utility.
-- The Stage 4 graphics hook is the only part that must be native. It will be a
-  separate C++20 DLL with a narrow C ABI (`ResGuard.Hook.dll`), loaded only by the
-  target process. Keeping it separate also makes the "CPU/RAM only, no injection"
-  anti-cheat mode a simple deployment decision instead of a compile-time fork.
+- The graphics hook is the only part that is native: a separate C++20 DLL with a
+  narrow C ABI (`ResGuard.Hook.dll`), loaded only by the target process. Keeping
+  it separate also makes the "CPU/RAM only, no injection" anti-cheat mode a
+  runtime decision instead of a compile-time fork.
 
 C++20 for the whole product would make the Win32 core marginally simpler but make
 the UI and preset tooling slower to build and harder to maintain. C# for the
@@ -75,6 +75,14 @@ resguard/
         WatchdogOutcome.cs
         ResourceJournal.cs      # durable pre-change snapshot
         RegistryValueSnapshot.cs
+      Graphics/
+        GraphicsNativeMethods.cs
+        AntiCheatDetector.cs    # directory + module guard, fails closed
+        DllInjector.cs          # LoadLibraryW remote thread, x64 checks
+        HookSharedState.cs      # native shared-memory ABI
+        HookChannel.cs          # FPS/VRAM control and stats
+        HookStats.cs
+        UserGpuPreferences.cs   # iGPU/dGPU per-app preference
       Validation/
         LimitPolicy.cs          # 5%-of-one-core and 512-MB floors, units
     ResGuard.Cli/
@@ -94,6 +102,22 @@ resguard/
       WatchdogMode.cs
       HeadlessLaunch.cs
       SelfPath.cs
+      HookLocator.cs
+      OverlayWindow.xaml
+      OverlayWindow.xaml.cs
+      WindowInterop.cs
+  native/
+    ResGuard.Hook/
+      CMakeLists.txt
+      src/
+        dllmain.cpp
+        present_hook.cpp      # DXGI Present vtable hook + frame pacing
+        present_hook.h
+        ipc.cpp
+        ipc.h
+        shared_state.h        # must match HookSharedStateNative
+  scripts/
+    build-native.ps1
   tests/
     ResGuard.Tests/             # dependency-free console test runner + fixtures
       Program.cs                # tests; also stress/allocate/report fixtures
@@ -107,6 +131,7 @@ resguard/
       PresetAdvisorTests.cs
       WatchdogTests.cs
       ShortcutTests.cs
+      GraphicsTests.cs
       CalibrationTests.cs
       JobIntegrationTests.cs
 ```
@@ -205,9 +230,74 @@ covers the GUI, the headless launcher and the watchdog.
 - the watchdog writes `%TEMP%\ResGuard\watchdog.log`.
 
 The journal (`%TEMP%\ResGuard\journal-<id>.json`) supports string, expand-string,
-DWORD, QWORD, multi-string and binary registry values. The Stage 4 GPU module will
-capture the settings it changes into the same journal; NVAPI rollback belongs to
-that module. The watchdog mechanism itself is complete and tested now.
+DWORD, QWORD, multi-string and binary registry values. The GPU preference changed
+by the Stage 4 module is captured into the same journal; NVAPI rollback is still
+owned by the Stage 4 graphics module. The watchdog mechanism itself is complete
+and tested now.
+
+## Stage 4: graphics module, hook and overlay
+
+### Native hook
+
+`native/ResGuard.Hook` is a C++20 DLL that patches the DXGI
+`IDXGISwapChain::Present` vtable entry in the target process. On every Present it:
+
+- paces frames to the FPS cap from shared memory (`Sleep` + short QPC spin);
+- publishes the frame count and measured FPS;
+- reads VRAM usage and budget through `IDXGIAdapter3::QueryVideoMemoryInfo`;
+- writes everything to `Local\ResGuard.Hook.<pid>` shared memory.
+
+It never renders in-process and is never injected into anti-cheat processes.
+The hook covers DXGI-based D3D10/11/12 applications (and D3D9 apps that go
+through DXGI); OpenGL and Vulkan are not hooked.
+
+Build it (MSVC + Windows SDK + CMake):
+
+```powershell
+cmake -S native/ResGuard.Hook -B native/build -G "Visual Studio 17 2022" -A x64
+cmake --build native/build --config Release
+.\scripts\build-native.ps1   # same build and copies to artifacts/native
+```
+
+The .NET projects copy `artifacts/native/ResGuard.Hook.dll` to their output when
+it exists.
+
+### Injection guard
+
+`DllInjector` uses `VirtualAllocEx` + `WriteProcessMemory` +
+`CreateRemoteThread(LoadLibraryW)`. Before injecting it:
+
+- refuses system processes (csrss, lsass, services, wininit, ...);
+- refuses processes with known anti-cheat modules (EAC, BattlEye, Vanguard/vgk, Faceit, ...);
+- fails closed when the target cannot be inspected;
+- refuses 32-bit or non-x64 targets;
+- checks the executable directory for anti-cheat installs.
+
+These checks are best-effort, not a guarantee that an anti-cheat will not react.
+The UI disables the hook and overlay when any check matches.
+
+### iGPU switch
+
+`UserGpuPreferences` writes the same per-app value Windows uses in
+Settings -> Display -> Graphics: `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`,
+value name = executable path, data `GpuPreference=1;` (iGPU) or `2;` (dGPU).
+The previous value is captured into the watchdog journal before the write, so a
+crash restores it. It takes effect the next time the target creates a graphics device.
+
+### Overlay
+
+The overlay is a separate click-through WPF window (`OverlayWindow`) that reads
+the hook's shared memory and the target process counters. It shows FPS/cap, VRAM
+usage and the target's CPU/RAM.
+
+### Honest limits
+
+- VRAM is monitored, not hard-limited: a user-mode hook cannot enforce a driver
+  memory budget. The overlay shows usage against the adapter budget.
+- NVAPI is not used yet; GPU rollback currently covers registry values.
+- The overlay is external (not drawn by the hook), and the hook is DXGI-only.
+- The hook DLL stays loaded until the target exits; the limiter is disabled
+  through shared memory instead of `FreeLibrary` (unloading a live hook is unsafe).
 
 ## Semantics
 
@@ -241,11 +331,14 @@ of the resources needed to paint the screen.
 
 - **Watchdog:** implemented (`WatchdogRunner`, `LaunchSession` and the
   `--watchdog` mode). It restores the journal and terminates the governed job
-  within the one-second deadline. GPU registry/NVAPI entries will be added by the
-  Stage 4 module; the registry restore path is already implemented and tested.
+  within the one-second deadline, including the iGPU/dGPU registry preference.
 - **Anti-cheat compatibility:** the UI shows the kernel-anti-cheat warning and
-  the "CPU/RAM only (no injection)" mode. Stages 1-3 inject no code; the Stage 4
-  `ResGuard.Hook.dll` stays optional.
+  the "CPU/RAM only (no injection)" mode; `AntiCheatDetector` disables the hook
+  and overlay for protected targets. The best-effort nature of this guard is
+  documented above.
+- **Graphics module:** DXGI Present hook, FPS cap, VRAM monitoring, iGPU
+  preference and an external overlay. Hard VRAM limiting, NVAPI rollback and
+  OpenGL/Vulkan are explicit non-goals of this stage.
 - **System lockout protection:** the 5%-of-one-core and 512-MB floors are
   enforced in Core and therefore in the UI path (`LaunchPlan`) as well.
 

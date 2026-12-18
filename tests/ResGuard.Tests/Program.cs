@@ -33,6 +33,7 @@ internal static class Program
         PresetAdvisorTests.Run(runner);
         WatchdogTests.Run(runner);
         ShortcutTests.Run(runner);
+        GraphicsTests.Run(runner, integration);
         CalibrationTests.Run(runner);
 
         if (integration)

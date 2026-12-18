@@ -5,15 +5,21 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using ResGuard.Core.Graphics;
 using ResGuard.Core.Host;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Validation;
+using ResGuard.Core.Watchdog;
 
 namespace ResGuard.Gui;
 
 public partial class MainWindow : Window
 {
     private LaunchSession? _session;
+    private HookChannel? _hookChannel;
+    private OverlayWindow? _overlay;
+    private RegistryValueSnapshot? _gpuSnapshot;
+    private bool _gpuApplied;
 
     public MainWindow()
     {
@@ -111,6 +117,24 @@ public partial class MainWindow : Window
             StatusText.Text = $"Работает: PID {session.ProcessId}";
             Log($"Запущено: PID {session.ProcessId}, Job '{session.JobName}'.");
             Log("Watchdog активен: при зависании или падении ResGuard цель будет завершена, лимиты освобождены.");
+
+            try
+            {
+                StartGraphics(session, plan.Options.ExecutablePath);
+            }
+            catch (Exception ex) when (ex is
+                ArgumentException or
+                IOException or
+                Win32Exception or
+                NotSupportedException or
+                InvalidOperationException or
+                UnauthorizedAccessException or
+                TimeoutException)
+            {
+                Log($"Графика: {ex.Message}");
+                MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
             _ = WaitForExitAsync(session);
         }
         catch (Exception ex) when (ex is
@@ -272,6 +296,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        StopGraphics();
+
         try
         {
             session.Stop(terminateTarget);
@@ -291,6 +317,107 @@ public partial class MainWindow : Window
         Log(terminateTarget
             ? "Цель завершена."
             : "Лимиты сняты; цель (если ещё жива) продолжает работу.");
+    }
+
+    private void StartGraphics(LaunchSession session, string targetPath)
+    {
+        GpuPreference preference = (GpuPreference)GpuPreferenceBox.SelectedIndex;
+        if (preference != GpuPreference.SystemDefault)
+        {
+            RegistryValueSnapshot snapshot = UserGpuPreferences.Capture(targetPath);
+            session.AppendJournal(snapshot);
+            UserGpuPreferences.Apply(targetPath, preference);
+            _gpuSnapshot = snapshot;
+            _gpuApplied = true;
+            Log($"GPU preference -> {preference} (watchdog восстановит при сбое).");
+        }
+
+        bool antiCheatBlocked = false;
+        if (HookCheck.IsChecked == true)
+        {
+            AntiCheatReport live = AntiCheatDetector.Inspect(session.ProcessId);
+            AntiCheatReport disk = AntiCheatDetector.InspectDirectory(targetPath);
+            if (live.IsProtected || live.InspectionFailed || disk.IsProtected || disk.InspectionFailed)
+            {
+                string reason = live.IsProtected || live.InspectionFailed ? live.Reason : disk.Reason;
+                Log($"DLL-инъекция отключена: {reason}. Режим «Только CPU/RAM».");
+                HookCheck.IsChecked = false;
+                antiCheatBlocked = true;
+            }
+            else
+            {
+                string hookDll = HookLocator.Find()
+                    ?? throw new FileNotFoundException(
+                        "ResGuard.Hook.dll не найден. Соберите native-часть: scripts\\build-native.ps1.");
+                IntPtr module = DllInjector.Inject(session.ProcessId, hookDll);
+                _hookChannel = HookChannel.Open(session.ProcessId, TimeSpan.FromSeconds(10));
+                HookStats stats = _hookChannel.Read();
+                if (stats.Status != HookStatus.Ready)
+                {
+                    throw new InvalidOperationException($"Hook status: {stats.Status}.");
+                }
+
+                uint fps = (uint)Math.Min(ParseULong(FpsLimitBox.Text, "FPS"), 1000);
+                _hookChannel.TargetFps = fps;
+                _hookChannel.LimiterEnabled = true;
+                Log($"Hook DLL загружена (base 0x{module.ToInt64():X}); FPS cap = {fps}.");
+            }
+        }
+
+        if (OverlayCheck.IsChecked == true && !antiCheatBlocked)
+        {
+            _overlay = new OverlayWindow(session.ProcessId, _hookChannel);
+            _overlay.Show();
+            Log("Оверлей включён.");
+        }
+        else if (antiCheatBlocked)
+        {
+            OverlayCheck.IsChecked = false;
+            Log("Оверлей не запущен из-за античита.");
+        }
+    }
+
+    private void StopGraphics()
+    {
+        if (_overlay is not null)
+        {
+            _overlay.Close();
+            _overlay = null;
+        }
+
+        if (_hookChannel is not null)
+        {
+            try
+            {
+                _hookChannel.LimiterEnabled = false;
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            _hookChannel.Dispose();
+            _hookChannel = null;
+        }
+
+        if (_gpuApplied && _gpuSnapshot is not null)
+        {
+            try
+            {
+                _gpuSnapshot.Restore();
+                Log("GPU preference восстановлен.");
+            }
+            catch (Exception ex) when (ex is
+                IOException or
+                UnauthorizedAccessException or
+                System.Security.SecurityException or
+                InvalidOperationException)
+            {
+                Log($"GPU restore: {ex.Message}");
+            }
+
+            _gpuApplied = false;
+            _gpuSnapshot = null;
+        }
     }
 
     private static string BuildShortcutArguments(LaunchPlan plan)
