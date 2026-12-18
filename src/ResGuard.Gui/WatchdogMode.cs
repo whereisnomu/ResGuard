@@ -44,7 +44,9 @@ internal static class WatchdogMode
             Win32Exception or
             InvalidOperationException or
             IOException or
-            UnauthorizedAccessException)
+            UnauthorizedAccessException or
+            TimeoutException or
+            System.Text.Json.JsonException)
         {
             TryWrite(logPath, $"{DateTimeOffset.Now:O} watchdog failed: {ex}{Environment.NewLine}");
             return 4;

@@ -29,3 +29,17 @@ set_target_properties(ResGuard.Hook PROPERTIES
     OUTPUT_NAME "ResGuard.Hook"
     PREFIX ""
 )
+
+add_executable(ResGuard.HookTest tests/hook_test.cpp)
+target_compile_definitions(ResGuard.HookTest PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    _WIN32_WINNT=0x0A00
+    UNICODE
+    _UNICODE
+)
+target_link_libraries(ResGuard.HookTest PRIVATE d3d11 dxgi)
+
+if(MSVC)
+    target_compile_options(ResGuard.HookTest PRIVATE /W4 /permissive- /EHsc)
+endif()

@@ -19,6 +19,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 New-Item -ItemType Directory -Force $artifacts | Out-Null
-$dll = Join-Path $build "$Configuration\ResGuard.Hook.dll"
-Copy-Item $dll (Join-Path $artifacts "ResGuard.Hook.dll") -Force
-Write-Host "Hook DLL: $(Join-Path $artifacts 'ResGuard.Hook.dll')"
+Copy-Item (Join-Path $build "$Configuration\ResGuard.Hook.dll") (Join-Path $artifacts "ResGuard.Hook.dll") -Force
+Copy-Item (Join-Path $build "$Configuration\ResGuard.HookTest.exe") (Join-Path $artifacts "ResGuard.HookTest.exe") -Force
+Write-Host "Native artifacts: $artifacts"

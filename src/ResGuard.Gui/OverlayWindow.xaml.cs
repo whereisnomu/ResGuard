@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ResGuard.Core.Graphics;
 
@@ -24,13 +25,20 @@ public partial class OverlayWindow : Window
         _processId = processId;
         _channel = channel;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _timer.Tick += (_, _) => UpdateStats();
+        _timer.Tick += (_, _) =>
+        {
+            Reposition();
+            UpdateStats();
+        };
         _timer.Start();
 
-        SourceInitialized += (_, _) => WindowInterop.MakeClickThrough(new WindowInteropHelper(this).Handle);
-        Rect work = SystemParameters.WorkArea;
-        Left = work.Right - Width - 16;
-        Top = work.Top + 16;
+        SourceInitialized += (_, _) =>
+        {
+            WindowInterop.MakeClickThrough(new WindowInteropHelper(this).Handle);
+            Reposition();
+        };
+
+        PositionAtWorkAreaCorner();
         UpdateStats();
     }
 
@@ -38,6 +46,39 @@ public partial class OverlayWindow : Window
     {
         _timer.Stop();
         base.OnClosed(e);
+    }
+
+    private void Reposition()
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(_processId);
+            IntPtr handle = process.MainWindowHandle;
+            if (handle == IntPtr.Zero ||
+                !WindowInterop.GetWindowRect(handle, out WindowInterop.RECT rect))
+            {
+                PositionAtWorkAreaCorner();
+                return;
+            }
+
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            double left = (rect.Right / dpi.DpiScaleX) - Width - 16;
+            double top = (rect.Top / dpi.DpiScaleY) + 16;
+            Rect work = SystemParameters.WorkArea;
+            Left = Math.Clamp(left, work.Left, Math.Max(work.Left, work.Right - Width));
+            Top = Math.Clamp(top, work.Top, Math.Max(work.Top, work.Bottom - Height));
+        }
+        catch (ArgumentException)
+        {
+            PositionAtWorkAreaCorner();
+        }
+    }
+
+    private void PositionAtWorkAreaCorner()
+    {
+        Rect work = SystemParameters.WorkArea;
+        Left = work.Right - Width - 16;
+        Top = work.Top + 16;
     }
 
     private void UpdateStats()

@@ -11,9 +11,14 @@
   <ItemGroup>
     <Content Include="..\..\presets.json" Link="presets.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="CopyNativeHook" AfterTargets="Build"
-          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Hook.dll')">
-    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Hook.dll"
-          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  <Target Name="CopyNativeHook" AfterTargets="Build">
+    <ItemGroup>
+      <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Hook.dll"
+                          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Hook.dll')" />
+      <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.HookTest.exe"
+                          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.HookTest.exe')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NativeHookArtifact)" DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" Condition="'@(NativeHookArtifact)' != ''" />
   </Target>
 </Project>

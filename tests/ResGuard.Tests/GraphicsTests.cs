@@ -139,6 +139,47 @@ internal static class GraphicsTests
                 }
             }
         });
+
+        runner.Run("graphics: FPS limiter caps a real D3D11 swapchain", () =>
+        {
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
+            string renderer = Path.Combine(AppContext.BaseDirectory, "ResGuard.HookTest.exe");
+            if (!File.Exists(hookDll) || !File.Exists(renderer))
+            {
+                Console.WriteLine("      (skipped: native hook artifacts are not present)");
+                return;
+            }
+
+            using Process target = Process.Start(new ProcessStartInfo
+            {
+                FileName = renderer,
+                Arguments = "--seconds 5",
+                UseShellExecute = false,
+            })!;
+
+            try
+            {
+                Thread.Sleep(300);
+                DllInjector.Inject(target.Id, hookDll);
+                using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
+                channel.TargetFps = 30;
+                channel.LimiterEnabled = true;
+
+                Assert.True(target.WaitForExit(20_000), "The D3D11 renderer did not exit in time.");
+                HookStats stats = channel.Read();
+                Assert.True(stats.FrameCount > 20, $"Expected presents, got {stats.FrameCount}.");
+                Assert.True(
+                    stats.MeasuredFps is > 15 and < 45,
+                    $"Expected about 30 FPS through Present/Present1, got {stats.MeasuredFps:0.0}.");
+            }
+            finally
+            {
+                if (!target.HasExited)
+                {
+                    target.Kill();
+                }
+            }
+        });
     }
 
     private static void RunAntiCheatDirectory(TestRunner runner)

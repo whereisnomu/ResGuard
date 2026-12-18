@@ -240,7 +240,8 @@ and tested now.
 ### Native hook
 
 `native/ResGuard.Hook` is a C++20 DLL that patches the DXGI
-`IDXGISwapChain::Present` vtable entry in the target process. On every Present it:
+`IDXGISwapChain::Present` and `IDXGISwapChain1::Present1` vtable entries in the
+target process. On every present it:
 
 - paces frames to the FPS cap from shared memory (`Sleep` + short QPC spin);
 - publishes the frame count and measured FPS;
@@ -260,7 +261,9 @@ cmake --build native/build --config Release
 ```
 
 The .NET projects copy `artifacts/native/ResGuard.Hook.dll` to their output when
-it exists.
+it exists. `ResGuard.HookTest.exe` is a bounded D3D11 renderer used by the
+integration test to verify that the FPS cap really applies through both Present
+and Present1.
 
 ### Injection guard
 

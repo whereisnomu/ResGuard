@@ -12,9 +12,12 @@ namespace resguard {
 namespace {
 
 using PresentFn = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
+using Present1Fn = HRESULT(WINAPI*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
 
 PresentFn g_originalPresent = nullptr;
+Present1Fn g_originalPresent1 = nullptr;
 void** g_presentSlot = nullptr;
+void** g_present1Slot = nullptr;
 SharedState* g_state = nullptr;
 int64_t g_qpcFrequency = 0;
 
@@ -41,11 +44,11 @@ void UpdateFps() {
     const uint32_t frames = g_fpsWindowFrames.fetch_add(1, std::memory_order_relaxed) + 1;
     const int64_t elapsed = now - start;
     if (elapsed >= g_qpcFrequency / 2) {
-        const double fps = static_cast<double>(frames) * static_cast<double>(g_qpcFrequency) /
-            (static_cast<double>(elapsed) * 100.0);
+        const double fpsX100 = static_cast<double>(frames) *
+            static_cast<double>(g_qpcFrequency) * 100.0 / static_cast<double>(elapsed);
         InterlockedExchange(
             reinterpret_cast<volatile LONG*>(&g_state->measuredFpsX100),
-            static_cast<LONG>(fps));
+            static_cast<LONG>(fpsX100));
         g_fpsWindowStart.store(now, std::memory_order_relaxed);
         g_fpsWindowFrames.store(0, std::memory_order_relaxed);
     }
@@ -131,26 +134,39 @@ void PaceFrame() {
     g_nextFrameDeadline.store(deadline, std::memory_order_relaxed);
 }
 
-HRESULT WINAPI PresentDetour(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
+void OnFrame(IDXGISwapChain* swapChain) {
     const uint64_t frameIndex = g_frameCounter.fetch_add(1, std::memory_order_relaxed);
 
-    if (g_state != nullptr) {
-        InterlockedExchange64(
-            reinterpret_cast<volatile LONG64*>(&g_state->frameCount),
-            static_cast<LONG64>(frameIndex));
-        InterlockedExchange64(
-            reinterpret_cast<volatile LONG64*>(&g_state->lastFrameQpc),
-            NowQpc());
-        UpdateFps();
-        UpdateVram(swapChain, frameIndex);
-        PaceFrame();
+    if (g_state == nullptr) {
+        return;
     }
 
+    InterlockedExchange64(
+        reinterpret_cast<volatile LONG64*>(&g_state->frameCount),
+        static_cast<LONG64>(frameIndex));
+    InterlockedExchange64(
+        reinterpret_cast<volatile LONG64*>(&g_state->lastFrameQpc),
+        NowQpc());
+    UpdateFps();
+    UpdateVram(swapChain, frameIndex);
+    PaceFrame();
+}
+
+HRESULT WINAPI PresentDetour(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
+    OnFrame(swapChain);
     return g_originalPresent(swapChain, syncInterval, flags);
 }
 
-bool CreateDummySwapChain(HWND window, IDXGISwapChain** swapChain) {
-    DXGI_SWAP_CHAIN_DESC description{};
+HRESULT WINAPI Present1Detour(
+    IDXGISwapChain1* swapChain,
+    UINT syncInterval,
+    UINT flags,
+    const DXGI_PRESENT_PARAMETERS* parameters) {
+    OnFrame(swapChain);
+    return g_originalPresent1(swapChain, syncInterval, flags, parameters);
+}
+
+bool CreateDummySwapChain(HWND window, IDXGISwapChain** swapChain) {    DXGI_SWAP_CHAIN_DESC description{};
     description.BufferCount = 1;
     description.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -192,6 +208,19 @@ bool CreateDummySwapChain(HWND window, IDXGISwapChain** swapChain) {
     return false;
 }
 
+void RestoreSlot(void** slot, void* original) {
+    if (slot == nullptr || original == nullptr) {
+        return;
+    }
+
+    DWORD oldProtect = 0;
+    if (VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProtect)) {
+        *slot = original;
+        DWORD ignored = 0;
+        VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
+    }
+}
+
 } // namespace
 
 bool InstallPresentHook(SharedState* state) {
@@ -231,19 +260,38 @@ bool InstallPresentHook(SharedState* state) {
     bool installed = false;
     if (CreateDummySwapChain(window, &swapChain)) {
         void** vtable = *reinterpret_cast<void***>(swapChain);
-        void** slot = &vtable[8];
 
+        void** presentSlot = &vtable[8];
         DWORD oldProtect = 0;
-        if (VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProtect)) {
-            g_originalPresent = reinterpret_cast<PresentFn>(*slot);
+        if (VirtualProtect(presentSlot, sizeof(void*), PAGE_READWRITE, &oldProtect)) {
+            g_originalPresent = reinterpret_cast<PresentFn>(*presentSlot);
             InterlockedExchangePointer(
-                reinterpret_cast<void* volatile*>(slot),
+                reinterpret_cast<void* volatile*>(presentSlot),
                 reinterpret_cast<void*>(&PresentDetour));
             DWORD ignored = 0;
-            VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
-            g_presentSlot = slot;
+            VirtualProtect(presentSlot, sizeof(void*), oldProtect, &ignored);
+            g_presentSlot = presentSlot;
             installed = true;
         }
+
+        // Present1 is slot 22 of the IDXGISwapChain1 vtable; flip-model games use it.
+        void** present1Slot = &vtable[22];
+        if (installed && VirtualProtect(present1Slot, sizeof(void*), PAGE_READWRITE, &oldProtect)) {
+            auto candidate = reinterpret_cast<Present1Fn>(*present1Slot);
+            if (candidate != nullptr) {
+                g_originalPresent1 = candidate;
+                InterlockedExchangePointer(
+                    reinterpret_cast<void* volatile*>(present1Slot),
+                    reinterpret_cast<void*>(&Present1Detour));
+                DWORD ignored = 0;
+                VirtualProtect(present1Slot, sizeof(void*), oldProtect, &ignored);
+                g_present1Slot = present1Slot;
+            } else {
+                DWORD ignored = 0;
+                VirtualProtect(present1Slot, sizeof(void*), oldProtect, &ignored);
+            }
+        }
+
         swapChain->Release();
     }
 
@@ -256,17 +304,13 @@ bool InstallPresentHook(SharedState* state) {
 }
 
 void UninstallPresentHook() {
-    if (g_presentSlot != nullptr && g_originalPresent != nullptr) {
-        DWORD oldProtect = 0;
-        if (VirtualProtect(g_presentSlot, sizeof(void*), PAGE_READWRITE, &oldProtect)) {
-            *g_presentSlot = reinterpret_cast<void*>(g_originalPresent);
-            DWORD ignored = 0;
-            VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored);
-        }
-    }
+    RestoreSlot(g_presentSlot, reinterpret_cast<void*>(g_originalPresent));
+    RestoreSlot(g_present1Slot, reinterpret_cast<void*>(g_originalPresent1));
 
     g_presentSlot = nullptr;
+    g_present1Slot = nullptr;
     g_originalPresent = nullptr;
+    g_originalPresent1 = nullptr;
     g_state = nullptr;
 }
 
