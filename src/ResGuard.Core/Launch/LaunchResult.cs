@@ -15,14 +15,17 @@ public sealed class LaunchResult : IDisposable
     private readonly SafeProcessHandle _process;
     private bool _disposed;
 
-    internal LaunchResult(JobObject job, SafeProcessHandle process, int processId)
+    internal LaunchResult(JobObject job, SafeProcessHandle process, int processId, string executablePath)
     {
         Job = job;
         _process = process;
         ProcessId = processId;
+        ExecutablePath = executablePath;
     }
 
     public int ProcessId { get; }
+
+    public string ExecutablePath { get; }
 
     public JobObject Job { get; }
 

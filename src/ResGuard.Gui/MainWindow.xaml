@@ -15,6 +15,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -40,7 +41,23 @@
             <Button Grid.Column="1" Content="Обзор..." Width="100" Margin="8,0,0,0" Click="OnBrowse" />
         </Grid>
 
-        <GroupBox Grid.Row="2" Header="Лимиты" Margin="0,0,0,12">
+        <Grid Grid.Row="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="ProcessBox" Height="30"
+                      SelectionChanged="OnProcessSelectionChanged"
+                      ToolTip="Запущенные процессы для присоединения" />
+            <Button Grid.Column="1" Content="Обновить" Width="90" Margin="8,0,0,0" Click="OnRefreshProcesses" />
+            <Button x:Name="AttachButton" Grid.Column="2" Content="Присоединиться" Width="130" Margin="8,0,0,0" Click="OnAttach" />
+            <TextBlock Grid.Column="3" Text="к уже запущенному приложению" Margin="8,0,0,0"
+                       VerticalAlignment="Center" Foreground="#666" />
+        </Grid>
+
+        <GroupBox Grid.Row="3" Header="Лимиты" Margin="0,0,0,12">
             <Grid Margin="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="150" />
@@ -48,6 +65,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -74,10 +92,21 @@
                 <CheckBox x:Name="KillOnCloseCheck" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"
                           Margin="0,8,0,0"
                           Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Margin="0,4" Text="Приоритет:" />
+                <ComboBox x:Name="PriorityBox" Grid.Row="4" Grid.Column="1" Height="28" Margin="0,4" SelectedIndex="2">
+                    <ComboBoxItem Content="Idle" />
+                    <ComboBoxItem Content="Ниже обычного" />
+                    <ComboBoxItem Content="Обычный" />
+                    <ComboBoxItem Content="Выше обычного" />
+                    <ComboBoxItem Content="High" />
+                </ComboBox>
+                <TextBlock Grid.Row="4" Grid.Column="2" Margin="8,4" Foreground="#666"
+                           VerticalAlignment="Center" Text="Job Object priority class" />
             </Grid>
         </GroupBox>
 
-        <GroupBox Grid.Row="3" Header="Графика и оверлей (Этап 4)" Margin="0,0,0,12">
+        <GroupBox Grid.Row="4" Header="Графика и оверлей (Этап 4)" Margin="0,0,0,12">
             <Grid Margin="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="150" />
@@ -112,20 +141,20 @@
             </Grid>
         </GroupBox>
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,12">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,12">
             <Button x:Name="StartButton" Content="Запустить" Width="130" Height="32" Click="OnStart" />
             <Button x:Name="StopButton" Content="Остановить" Width="130" Height="32" Margin="8,0,0,0"
                     Click="OnStop" IsEnabled="False" />
             <Button Content="Создать ярлык" Width="150" Height="32" Margin="8,0,0,0" Click="OnCreateShortcut" />
         </StackPanel>
 
-        <GroupBox Grid.Row="5" Header="Журнал">
+        <GroupBox Grid.Row="6" Header="Журнал">
             <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      FontFamily="Consolas" FontSize="12" Background="#FAFAFA" />
         </GroupBox>
 
-        <StatusBar Grid.Row="6" Margin="0,8,0,0">
+        <StatusBar Grid.Row="7" Margin="0,8,0,0">
             <StatusBarItem>
                 <TextBlock x:Name="StatusText" Text="Готово" />
             </StatusBarItem>

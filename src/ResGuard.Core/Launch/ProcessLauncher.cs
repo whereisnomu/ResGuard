@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using ResGuard.Core.Graphics;
 using ResGuard.Core.Jobs;
 
 namespace ResGuard.Core.Launch;
@@ -82,7 +83,7 @@ public static class ProcessLauncher
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "ResumeThread failed.");
             }
 
-            return new LaunchResult(job, processHandle, (int)processInformation.dwProcessId);
+            return new LaunchResult(job, processHandle, (int)processInformation.dwProcessId, plan.Options.ExecutablePath);
         }
         catch
         {
@@ -110,6 +111,98 @@ public static class ProcessLauncher
     }
 
     public static LaunchResult Start(LaunchOptions options) => Start(LaunchPlan.Create(options));
+
+    /// <summary>
+    /// Attaches to an already running process and assigns it (plus children created after
+    /// the attach) to a new Job Object. Existing children are not retroactively enrolled.
+    /// </summary>
+    public static LaunchResult Attach(int processId, LaunchOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(processId);
+
+        if (processId == Environment.ProcessId)
+        {
+            throw new InvalidOperationException("Refusing to attach to the current process.");
+        }
+
+        AntiCheatReport report = AntiCheatDetector.Inspect(processId);
+        if (report.IsProtected || report.InspectionFailed)
+        {
+            throw new InvalidOperationException($"Attach refused: {report.Reason}.");
+        }
+
+        IntPtr raw = NativeMethods.OpenProcess(
+            ProcessAccessRights.SetQuota | ProcessAccessRights.Terminate |
+            ProcessAccessRights.QueryLimitedInformation | ProcessAccessRights.Synchronize,
+            bInheritHandle: false,
+            (uint)processId);
+
+        if (raw == IntPtr.Zero)
+        {
+            throw new Win32Exception(
+                Marshal.GetLastWin32Error(),
+                $"OpenProcess({processId}) failed.");
+        }
+
+        var processHandle = new SafeProcessHandle(raw, ownsHandle: true);
+        try
+        {
+            string executablePath = GetExecutablePath(processHandle);
+            LaunchPlan plan = LaunchPlan.Create(options with { ExecutablePath = executablePath });
+
+            JobObject job = JobObject.Create(plan.Options.JobName);
+            try
+            {
+                job.ApplyLimits(plan.Limits);
+                job.AssignProcess(processHandle);
+            }
+            catch
+            {
+                try
+                {
+                    job.ClearLimits();
+                }
+                catch (Win32Exception)
+                {
+                    // Best effort: never let cleanup hide the original failure.
+                }
+
+                job.Dispose();
+                throw;
+            }
+
+            return new LaunchResult(job, processHandle, processId, executablePath);
+        }
+        catch
+        {
+            processHandle.Dispose();
+            throw;
+        }
+    }
+
+    private static string GetExecutablePath(SafeProcessHandle process)
+    {
+        const int capacity = 32_768;
+        IntPtr buffer = Marshal.AllocHGlobal(capacity * sizeof(char));
+        try
+        {
+            uint size = capacity;
+            if (!NativeMethods.QueryFullProcessImageNameW(process, 0, buffer, ref size))
+            {
+                throw new Win32Exception(
+                    Marshal.GetLastWin32Error(),
+                    "QueryFullProcessImageNameW failed.");
+            }
+
+            return Marshal.PtrToStringUni(buffer, (int)size)
+                ?? throw new InvalidOperationException("The target process path is empty.");
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
 
     internal static string BuildCommandLine(string executablePath, IReadOnlyList<string> arguments)
     {

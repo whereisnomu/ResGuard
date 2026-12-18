@@ -78,6 +78,12 @@ public sealed class JobObject : IDisposable
             limitFlags |= JobObjectLimitFlags.DieOnUnhandledException;
         }
 
+        if (limits.PriorityClass != 0)
+        {
+            extended.BasicLimitInformation.PriorityClass = limits.PriorityClass;
+            limitFlags |= JobObjectLimitFlags.PriorityClass;
+        }
+
         extended.BasicLimitInformation.LimitFlags = limitFlags;
         SetInformation(JobObjectInfoType.ExtendedLimitInformation, extended);
 

@@ -22,6 +22,8 @@ public sealed record LaunchPlan
 
     public required long JobMemoryLimitBytes { get; init; }
 
+    public required JobPriority? Priority { get; init; }
+
     public double EffectivePercentOfSystem => CpuRateHundredths / 100.0;
 
     public double EffectivePercentOfSelectedCores =>
@@ -81,6 +83,7 @@ public sealed record LaunchPlan
             CpuRateHundredths = cpuRate,
             JobMemoryLimitBytes = jobMemoryLimitBytes,
             KillOnJobClose = options.KillOnJobClose,
+            PriorityClass = options.Priority is JobPriority priority ? JobPriorityMap.ToWin32(priority) : 0,
         };
 
         return new LaunchPlan
@@ -97,6 +100,7 @@ public sealed record LaunchPlan
             CpuLimited = cpuRate > 0,
             CpuRateHundredths = cpuRate,
             JobMemoryLimitBytes = jobMemoryLimitBytes,
+            Priority = options.Priority,
         };
     }
 

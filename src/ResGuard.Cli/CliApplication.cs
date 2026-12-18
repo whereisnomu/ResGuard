@@ -17,6 +17,7 @@ internal static class CliApplication
             "help" or "-h" or "--help" => PrintHelpAndReturn(),
             "calibrate" => CalibrateCommand.Run(args[1..]),
             "presets" => PresetsCommand.Run(args[1..]),
+            "attach" => AttachCommand.Run(args[1..]),
             "launch" => LaunchCommand.Run(args[1..]),
             _ => LaunchCommand.Run(args),
         };
@@ -28,6 +29,7 @@ internal static class CliApplication
         Console.WriteLine();
         Console.WriteLine("Usage:");
         Console.WriteLine("  resguard launch <exe> [options] [-- <target arguments>]");
+        Console.WriteLine("  resguard attach <pid> [options]");
         Console.WriteLine("  resguard <exe> [options] [-- <target arguments>]");
         Console.WriteLine("  resguard calibrate [--preset-file <path>]");
         Console.WriteLine("  resguard presets list|show <name> [--preset-file <path>]");
@@ -39,6 +41,7 @@ internal static class CliApplication
         Console.WriteLine("  --ram-mb <mb>         Job memory limit in MiB (minimum 512)");
         Console.WriteLine("  --kill-on-close       Terminate the governed tree when the launcher closes");
         Console.WriteLine("  --new-console         Start the target in a new console window");
+        Console.WriteLine("  --priority <level>    Job priority: idle, below-normal, normal, above-normal, high");
         Console.WriteLine("  --working-dir <path>  Target working directory");
         Console.WriteLine("  --preset-file <path>  JSON preset catalog (default: presets.json)");
         Console.WriteLine("  --preset <name>       Apply a named preset; explicit options override it");

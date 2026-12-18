@@ -1,5 +1,7 @@
 namespace ResGuard.Core.Launch;
 
+using ResGuard.Core.Jobs;
+
 /// <summary>User-facing launch configuration. Empty core list means "all logical processors".</summary>
 public sealed record LaunchOptions
 {
@@ -23,4 +25,7 @@ public sealed record LaunchOptions
 
     /// <summary>Optional name for the Job Object so a watchdog process can open it.</summary>
     public string? JobName { get; init; }
+
+    /// <summary>Optional Job Object priority class.</summary>
+    public JobPriority? Priority { get; init; }
 }

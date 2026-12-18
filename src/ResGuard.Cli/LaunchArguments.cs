@@ -1,4 +1,5 @@
 using System.Globalization;
+using ResGuard.Core.Jobs;
 
 namespace ResGuard.Cli;
 
@@ -20,6 +21,8 @@ internal sealed class LaunchArguments
     public bool KillOnClose { get; private set; }
 
     public bool NewConsole { get; private set; }
+
+    public JobPriority? Priority { get; private set; }
 
     public string? WorkingDirectory { get; private set; }
 
@@ -94,6 +97,9 @@ internal sealed class LaunchArguments
                     break;
                 case "--new-console":
                     parsed.NewConsole = true;
+                    break;
+                case "--priority":
+                    parsed.Priority = JobPriorityMap.Parse(Value());
                     break;
                 case "--working-dir":
                     parsed.WorkingDirectory = Value();

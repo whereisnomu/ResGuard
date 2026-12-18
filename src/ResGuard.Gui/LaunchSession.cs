@@ -1,7 +1,7 @@
-using System.IO;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Watchdog;
 
@@ -41,6 +41,8 @@ internal sealed class LaunchSession : IDisposable
 
     public int ProcessId => _result.ProcessId;
 
+    public string ExecutablePath => _result.ExecutablePath;
+
     public string JobName => _jobName;
 
     public bool IsStopped => _stopped;
@@ -67,19 +69,33 @@ internal sealed class LaunchSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(plan);
 
-        string sessionId = Guid.NewGuid().ToString("N");
-        string jobName = $"ResGuard.Job.{sessionId}";
-        LaunchPlan namedPlan = plan with
+        string jobName = $"ResGuard.Job.{Guid.NewGuid():N}";
+        LaunchResult result = ProcessLauncher.Start(plan with
         {
             Options = plan.Options with { JobName = jobName },
-        };
+        });
 
-        LaunchResult result = ProcessLauncher.Start(namedPlan);
+        return Create(result, jobName, terminateOnRollback: true);
+    }
+
+    public static LaunchSession Attach(int processId, LaunchOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        string jobName = $"ResGuard.Job.{Guid.NewGuid():N}";
+        LaunchResult result = ProcessLauncher.Attach(processId, options with { JobName = jobName });
+
+        return Create(result, jobName, terminateOnRollback: options.KillOnJobClose);
+    }
+
+    private static LaunchSession Create(LaunchResult result, string jobName, bool terminateOnRollback)
+    {
+        string sessionId = Guid.NewGuid().ToString("N");
+        string journalPath = Path.Combine(Path.GetTempPath(), "ResGuard", $"journal-{sessionId}.json");
         EventWaitHandle? heartbeat = null;
         EventWaitHandle? shutdown = null;
         Process? watchdog = null;
         Timer? timer = null;
-        string journalPath = Path.Combine(Path.GetTempPath(), "ResGuard", $"journal-{sessionId}.json");
 
         try
         {
@@ -92,7 +108,7 @@ internal sealed class LaunchSession : IDisposable
             {
                 JobName = jobName,
                 TargetProcessId = result.ProcessId,
-                TerminateTargetOnRollback = true,
+                TerminateTargetOnRollback = terminateOnRollback,
             }.Save(journalPath);
 
             var startInfo = new ProcessStartInfo(SelfPath.Resolve())
@@ -117,6 +133,10 @@ internal sealed class LaunchSession : IDisposable
             startInfo.ArgumentList.Add("1000");
             startInfo.ArgumentList.Add("--deadline");
             startInfo.ArgumentList.Add("1000");
+            if (!terminateOnRollback)
+            {
+                startInfo.ArgumentList.Add("--keep-target");
+            }
 
             watchdog = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Failed to start the watchdog process.");

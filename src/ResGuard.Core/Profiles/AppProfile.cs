@@ -1,0 +1,30 @@
+using ResGuard.Core.Graphics;
+using ResGuard.Core.Jobs;
+
+namespace ResGuard.Core.Profiles;
+
+/// <summary>Saved per-application settings keyed by the absolute executable path.</summary>
+public sealed record AppProfile
+{
+    public required string ExecutablePath { get; init; }
+
+    public int? CoreCount { get; init; }
+
+    public double? CpuPercent { get; init; }
+
+    public ulong? RamMegabytes { get; init; }
+
+    public bool KillOnJobClose { get; init; }
+
+    public JobPriority Priority { get; init; } = JobPriority.Normal;
+
+    public bool HookEnabled { get; init; }
+
+    public uint FpsLimit { get; init; } = 60;
+
+    public GpuPreference GpuPreference { get; init; } = GpuPreference.SystemDefault;
+
+    public bool OverlayEnabled { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
+}

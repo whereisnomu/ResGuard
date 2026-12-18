@@ -2,6 +2,7 @@ using System.IO;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 
 namespace ResGuard.Gui;
@@ -43,6 +44,7 @@ internal static class HeadlessLaunch
         double? cpuPercent = null;
         ulong? ramMegabytes = null;
         bool killOnClose = false;
+        JobPriority? priority = null;
         string? workingDirectory = null;
 
         for (int index = 0; index < args.Length; index++)
@@ -74,6 +76,9 @@ internal static class HeadlessLaunch
                     break;
                 case "--kill-on-close":
                     killOnClose = true;
+                    break;
+                case "--priority":
+                    priority = JobPriorityMap.Parse(Next(args, ref index));
                     break;
                 case "--working-dir":
                     workingDirectory = Next(args, ref index);
@@ -127,6 +132,7 @@ internal static class HeadlessLaunch
             RamMegabytes = ramMegabytes,
             KillOnJobClose = killOnClose,
             WorkingDirectory = workingDirectory,
+            Priority = priority,
         };
     }
 

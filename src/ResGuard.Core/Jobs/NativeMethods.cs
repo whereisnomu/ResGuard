@@ -23,6 +23,14 @@ internal static class NativeMethods
         uint dwProcessId);
 
     [DllImport(Kernel32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryFullProcessImageNameW(
+        SafeProcessHandle hProcess,
+        uint dwFlags,
+        IntPtr lpExeName,
+        ref uint lpdwSize);
+
+    [DllImport(Kernel32, SetLastError = true)]
     internal static extern uint WaitForMultipleObjects(
         uint nCount,
         IntPtr[] lpHandles,

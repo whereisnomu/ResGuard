@@ -17,4 +17,7 @@ public sealed record JobLimits
 
     /// <summary>When true, an unhandled exception in a job process terminates the whole job.</summary>
     public bool DieOnUnhandledException { get; init; }
+
+    /// <summary>Win32 priority class for the whole job. Zero leaves priority untouched.</summary>
+    public uint PriorityClass { get; init; }
 }

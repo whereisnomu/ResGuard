@@ -27,12 +27,17 @@ internal static class LaunchCommand
 
         using LaunchResult result = ProcessLauncher.Start(plan);
         Console.WriteLine($"Started target as PID {result.ProcessId}.");
-        Console.WriteLine(plan.Limits.KillOnJobClose
+        return WaitForExit(result, plan.Limits.KillOnJobClose);
+    }
+
+    internal static int WaitForExit(LaunchResult result, bool killOnJobClose)
+    {
+        Console.WriteLine(killOnJobClose
             ? "Press Ctrl+C to terminate the governed process tree."
             : "Press Ctrl+C to release the limits and leave the target running.");
         Console.WriteLine();
 
-        using var cancellation = new ConsoleCancellation(result, plan.Limits.KillOnJobClose);
+        using var cancellation = new ConsoleCancellation(result, killOnJobClose);
         result.WaitForExit();
         int exitCode = result.ExitCode;
 
@@ -119,10 +124,11 @@ internal static class LaunchCommand
             KillOnJobClose = parsed.KillOnClose,
             CreateNewConsole = parsed.NewConsole,
             WorkingDirectory = parsed.WorkingDirectory,
+            Priority = parsed.Priority,
         };
     }
 
-    private static void PrintPlan(LaunchPlan plan)
+    internal static void PrintPlan(LaunchPlan plan)
     {
         Console.WriteLine($"Target            : {plan.Options.ExecutablePath}");
         Console.WriteLine(
@@ -154,6 +160,11 @@ internal static class LaunchCommand
             ? $"RAM limit         : {plan.JobMemoryLimitBytes / (1024.0 * 1024.0):0.#} MiB"
             : "RAM limit         : none");
         Console.WriteLine($"Kill on close     : {(plan.Limits.KillOnJobClose ? "yes" : "no")}");
+        if (plan.Priority is JobPriority priority)
+        {
+            Console.WriteLine($"Priority          : {JobPriorityMap.ToCliValue(priority)}");
+        }
+
         Console.WriteLine();
     }
 

@@ -9,6 +9,8 @@ Windows resource governor for CPU, RAM and (later) GPU limits.
 | 3 | GUI, shortcuts, watchdog | implemented (GPU rollback pending Stage 4) |
 | 4 | Graphics module, FPS/VRAM limiter, overlay | implemented with documented limits |
 
+ResGuard governs exactly **one application process tree** per session. It does not throttle the whole system: the target is chosen explicitly (launched or attached), and only that tree receives the Job Object limits.
+
 ## Stack choice
 
 The core and CLI are **C# on .NET 8**, not C++20:
@@ -49,6 +51,7 @@ resguard/
         NativeMethods.cs        # kernel32 P/Invoke declarations
         SafeJobHandle.cs
         JobSnapshot.cs
+        JobPriority.cs          # idle..high priority class mapping
       Launch/
         LaunchOptions.cs        # user intent
         LaunchPlan.cs           # validation, affinity/rate conversion
@@ -62,6 +65,10 @@ resguard/
         PresetAdvisor.cs        # score + machine size -> safe limits
         PresetRecommendation.cs
         PresetDataQuality.cs
+      Profiles/
+        AppProfile.cs           # per-application saved settings
+        ProfileCatalog.cs       # case-insensitive lookup by exe path
+        ProfileStore.cs         # atomic JSON store + validation
       Calibration/
         CpuCalibrator.cs        # single-thread + parallel scaling micro-benchmark
         CpuCalibrationResult.cs
@@ -90,6 +97,8 @@ resguard/
       CliApplication.cs
       LaunchArguments.cs
       LaunchCommand.cs
+      AttachArguments.cs
+      AttachCommand.cs
       CalibrateCommand.cs
       PresetsCommand.cs
       ConsoleCancellation.cs
@@ -129,9 +138,11 @@ resguard/
       ProcessLauncherTests.cs
       PresetTests.cs
       PresetAdvisorTests.cs
+      ProfileTests.cs
       WatchdogTests.cs
       ShortcutTests.cs
       GraphicsTests.cs
+      AttachTests.cs
       CalibrationTests.cs
       JobIntegrationTests.cs
 ```
@@ -302,6 +313,28 @@ usage and the target's CPU/RAM.
 - The hook DLL stays loaded until the target exits; the limiter is disabled
   through shared memory instead of `FreeLibrary` (unloading a live hook is unsafe).
 
+## Per-application use: attach, priority, profiles
+
+The governor is per application, never system-wide.
+
+```powershell
+# Limit an already running app by PID (children created after the attach inherit the job)
+dotnet run --project src/ResGuard.Cli -c Release -- attach 1234 --cores 0-1 --cpu-percent 60 --ram-mb 2048 --priority below-normal
+
+# Same priority option when launching
+dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priority idle
+```
+
+- Attaching assigns the existing process to a new Job Object. Processes that
+  existed before the attach are not retroactively enrolled; new children are.
+- Priority uses the Job Object priority class (`idle`, `below-normal`, `normal`,
+  `above-normal`, `high`) and applies to the whole tree.
+- The GUI saves a profile per executable in `%APPDATA%\ResGuard\profiles.json`
+  and reloads it when the same target is selected again: cores, CPU, RAM,
+  kill-on-close, priority, hook, FPS, GPU and overlay settings.
+- Critical system processes are refused. The anti-cheat guard also refuses
+  attach to protected processes.
+
 ## Semantics
 
 - `--cores` is an explicit CPU list (`0,2,4` or `0-3`); `--core-count N` uses
@@ -318,6 +351,9 @@ usage and the target's CPU/RAM.
   away; breakaway is not enabled by this tool.
 - The job memory limit is aggregate committed memory (`JobMemoryLimit`), not
   private working set.
+- `--priority` sets the job-wide priority class. `attach <pid>` applies the same
+  validated limits to an existing process tree, without kernel anti-cheat or
+  system targets.
 
 ## Safety floors
 

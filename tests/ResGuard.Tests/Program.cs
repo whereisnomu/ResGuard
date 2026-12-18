@@ -18,6 +18,8 @@ internal static class Program
                     return Allocate(args);
                 case "report":
                     return Report(args);
+                case "hold":
+                    return Hold(args);
             }
         }
 
@@ -33,11 +35,13 @@ internal static class Program
         PresetAdvisorTests.Run(runner);
         WatchdogTests.Run(runner);
         ShortcutTests.Run(runner);
+        ProfileTests.Run(runner);
         GraphicsTests.Run(runner, integration);
         CalibrationTests.Run(runner);
 
         if (integration)
         {
+            AttachTests.Run(runner);
             JobIntegrationTests.Run(runner);
         }
         else
@@ -127,6 +131,13 @@ internal static class Program
 
         File.WriteAllText(file, text);
         Console.Write(text);
+        return 0;
+    }
+
+    private static int Hold(string[] args)
+    {
+        int seconds = ReadIntOption(args, "--seconds", 30);
+        Thread.Sleep(TimeSpan.FromSeconds(seconds));
         return 0;
     }
 
