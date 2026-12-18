@@ -20,4 +20,7 @@ public sealed record LaunchOptions
     public bool CreateNewConsole { get; init; }
 
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>Optional name for the Job Object so a watchdog process can open it.</summary>
+    public string? JobName { get; init; }
 }

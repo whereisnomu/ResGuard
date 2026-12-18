@@ -6,7 +6,7 @@ Windows resource governor for CPU, RAM and (later) GPU limits.
 | --- | --- | --- |
 | 1 | CLI + Windows Job Objects core | implemented |
 | 2 | CPU calibrator + JSON preset database | implemented |
-| 3 | GUI, shortcuts, watchdog | pending |
+| 3 | GUI, shortcuts, watchdog | implemented (GPU rollback pending Stage 4) |
 | 4 | Graphics module, FPS/VRAM limiter, overlay | pending |
 
 ## Stack choice
@@ -19,8 +19,10 @@ The core and CLI are **C# on .NET 8**, not C++20:
   `SafeProcessHandle`, so handle lifetime and finalization already follow the
   Windows rules. Struct layout is pinned explicitly with `StructLayout` and
   verified by tests against the x64 ABI.
-- The GUI (WPF or Avalonia) will live in the same managed solution and can reuse
-  the Core library directly, with no interop boundary between UI and limiter.
+- The GUI is **WPF** on the same .NET 8 Windows target: it ships with the Windows
+  Desktop runtime, needs no NuGet packages, and reuses the Core library directly,
+  with no interop boundary between UI and limiter. Avalonia would add a package
+  dependency without a benefit for a Windows-only utility.
 - The Stage 4 graphics hook is the only part that must be native. It will be a
   separate C++20 DLL with a narrow C ABI (`ResGuard.Hook.dll`), loaded only by the
   target process. Keeping it separate also makes the "CPU/RAM only, no injection"
@@ -66,6 +68,13 @@ resguard/
         CpuTier.cs
       Host/
         SystemInfo.cs           # CPU marketing name, available RAM
+        ShortcutFactory.cs      # IShellLinkW / IPersistFile .lnk creation
+      Watchdog/
+        WatchdogOptions.cs      # launcher/watchdog contract
+        WatchdogRunner.cs       # heartbeat + process wait + rollback
+        WatchdogOutcome.cs
+        ResourceJournal.cs      # durable pre-change snapshot
+        RegistryValueSnapshot.cs
       Validation/
         LimitPolicy.cs          # 5%-of-one-core and 512-MB floors, units
     ResGuard.Cli/
@@ -77,6 +86,14 @@ resguard/
       PresetsCommand.cs
       ConsoleCancellation.cs
       OutputFormat.cs
+    ResGuard.Gui/               # WPF shell, one exe with three modes
+      App.cs                  # GUI, --watchdog and --launch entry points
+      MainWindow.xaml
+      MainWindow.xaml.cs
+      LaunchSession.cs        # target + watchdog + heartbeat lifetime
+      WatchdogMode.cs
+      HeadlessLaunch.cs
+      SelfPath.cs
   tests/
     ResGuard.Tests/             # dependency-free console test runner + fixtures
       Program.cs                # tests; also stress/allocate/report fixtures
@@ -88,6 +105,8 @@ resguard/
       ProcessLauncherTests.cs
       PresetTests.cs
       PresetAdvisorTests.cs
+      WatchdogTests.cs
+      ShortcutTests.cs
       CalibrationTests.cs
       JobIntegrationTests.cs
 ```
@@ -157,6 +176,39 @@ Explicit measured ranges (`minCpuScore`/`maxCpuScore` with `dataQuality: measure
 override the estimate. The score is relative to this build, so the shipped ranges are
 estimates until `resguard calibrate` runs on each machine.
 
+## Stage 3: GUI, shortcuts, watchdog
+
+```powershell
+dotnet run --project src/ResGuard.Gui -c Release
+```
+
+The window supports drag-and-drop of a target `.exe`, explicit core count, CPU
+percent of the selected cores, RAM in MiB, an optional kill-on-close switch, a
+shortcut generator and a log. The anti-cheat banner states that DLL-injection
+features (GPU/FPS limiter and overlay) are not recommended with kernel
+anti-cheats and that the current mode is CPU/RAM only, without injection.
+
+Generated shortcuts point at `ResGuard.Gui.exe --launch ...`, so one executable
+covers the GUI, the headless launcher and the watchdog.
+
+### Watchdog
+
+`LaunchSession` starts a second instance of the same executable with
+`--watchdog`:
+
+- the GUI creates named heartbeat (auto-reset) and shutdown (manual-reset) events;
+- the watchdog opens the parent process, the target process and the named Job Object;
+- it waits on those handles; a missed heartbeat (default 1000 ms), launcher exit
+  or non-zero target exit triggers the rollback;
+- rollback restores every registry value from the journal and terminates (or
+  clears) the governed job; exceeding the 1000 ms deadline exits with code 3;
+- the watchdog writes `%TEMP%\ResGuard\watchdog.log`.
+
+The journal (`%TEMP%\ResGuard\journal-<id>.json`) supports string, expand-string,
+DWORD, QWORD, multi-string and binary registry values. The Stage 4 GPU module will
+capture the settings it changes into the same journal; NVAPI rollback belongs to
+that module. The watchdog mechanism itself is complete and tested now.
+
 ## Semantics
 
 - `--cores` is an explicit CPU list (`0,2,4` or `0-3`); `--core-count N` uses
@@ -185,19 +237,17 @@ Enforced in `LimitPolicy`, `LaunchPlan` and `PresetStore`:
 These prevent a configuration that starves the Windows shell or the GPU driver
 of the resources needed to paint the screen.
 
-## How the later TZ requirements map here
+## How the TZ requirements map here
 
-- **Watchdog (Stage 3):** `JobObject.ClearLimits()` and
-  `LaunchResult.ReleaseLimits()` are the rollback primitives. The watchdog
-  process will open the same job by name and clear or terminate it within the
-  one-second budget. GPU registry/NVAPI rollback will be added with the Stage 4
-  module.
-- **Anti-cheat compatibility (Stage 3/4):** Stage 1 performs no injection. The
-  planned `ResGuard.Hook.dll` stays optional, and the UI will expose the
-  kernel-anti-cheat warning and the "CPU/RAM only" mode. Nothing here loads code
-  into another process.
+- **Watchdog:** implemented (`WatchdogRunner`, `LaunchSession` and the
+  `--watchdog` mode). It restores the journal and terminates the governed job
+  within the one-second deadline. GPU registry/NVAPI entries will be added by the
+  Stage 4 module; the registry restore path is already implemented and tested.
+- **Anti-cheat compatibility:** the UI shows the kernel-anti-cheat warning and
+  the "CPU/RAM only (no injection)" mode. Stages 1-3 inject no code; the Stage 4
+  `ResGuard.Hook.dll` stays optional.
 - **System lockout protection:** the 5%-of-one-core and 512-MB floors are
-  implemented and test-covered now, not deferred to the UI.
+  enforced in Core and therefore in the UI path (`LaunchPlan`) as well.
 
 ## Tests
 

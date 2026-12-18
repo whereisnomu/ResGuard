@@ -16,7 +16,7 @@ public static class ProcessLauncher
     {
         ArgumentNullException.ThrowIfNull(plan);
 
-        var job = JobObject.Create();
+        var job = JobObject.Create(plan.Options.JobName);
         try
         {
             job.ApplyLimits(plan.Limits);
@@ -124,7 +124,7 @@ public static class ProcessLauncher
     }
 
     /// <summary>Quotes one argument using the CommandLineToArgvW rules.</summary>
-    internal static string QuoteArgument(string value)
+    public static string QuoteArgument(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
 

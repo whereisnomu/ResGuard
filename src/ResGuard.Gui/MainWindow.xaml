@@ -1,0 +1,98 @@
+<Window x:Class="ResGuard.Gui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ResGuard — ограничение ресурсов"
+        Height="700" Width="900" MinHeight="600" MinWidth="780"
+        AllowDrop="True"
+        DragOver="OnDragOver"
+        Drop="OnDrop"
+        Closing="OnWindowClosing"
+        FontSize="13">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#FFF4CE" BorderBrush="#E0C060" BorderThickness="1"
+                CornerRadius="4" Padding="12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock FontWeight="Bold" Text="Внимание: античиты и DLL-инъекции" />
+                <TextBlock TextWrapping="Wrap" Margin="0,4,0,6"
+                           Text="GPU/FPS-лимитер и оверлей используют DLL-инъекцию и не рекомендуются для сетевых игр с kernel-античитами (EAC, Vanguard, BattlEye) во избежание ложных срабатываний." />
+                <CheckBox x:Name="NoInjectionCheck" IsChecked="True" IsEnabled="False"
+                          Content="Только CPU/RAM (без инъекций) — режим этого этапа" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="TargetBox" Height="30" VerticalContentAlignment="Center"
+                     ToolTip="Перетащите .exe в окно или введите путь" />
+            <Button Grid.Column="1" Content="Обзор..." Width="100" Margin="8,0,0,0" Click="OnBrowse" />
+        </Grid>
+
+        <GroupBox Grid.Row="2" Header="Лимиты" Margin="0,0,0,12">
+            <Grid Margin="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Ядра:" />
+                <TextBox x:Name="CoreCountBox" Grid.Row="0" Grid.Column="1" Height="28" Margin="0,4"
+                         TextChanged="OnCoreCountChanged" />
+                <TextBlock x:Name="MinCpuHint" Grid.Row="0" Grid.Column="2" VerticalAlignment="Center"
+                           Margin="8,4" Foreground="#666"
+                           Text="Минимум CPU: 5% одного ядра" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="CPU, % выбранных ядер:" />
+                <TextBox x:Name="CpuPercentBox" Grid.Row="1" Grid.Column="1" Height="28" Margin="0,4" />
+                <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="8,4"
+                           Foreground="#666" Text="Hard cap: JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="RAM, МБ:" />
+                <TextBox x:Name="RamBox" Grid.Row="2" Grid.Column="1" Height="28" Margin="0,4" />
+                <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" Margin="8,4"
+                           Foreground="#666" Text="JobMemoryLimit, минимум 512 МБ" />
+
+                <CheckBox x:Name="KillOnCloseCheck" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"
+                          Margin="0,8,0,0"
+                          Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />
+            </Grid>
+        </GroupBox>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,12">
+            <Button x:Name="StartButton" Content="Запустить" Width="130" Height="32" Click="OnStart" />
+            <Button x:Name="StopButton" Content="Остановить" Width="130" Height="32" Margin="8,0,0,0"
+                    Click="OnStop" IsEnabled="False" />
+            <Button Content="Создать ярлык" Width="150" Height="32" Margin="8,0,0,0" Click="OnCreateShortcut" />
+        </StackPanel>
+
+        <GroupBox Grid.Row="4" Header="Журнал">
+            <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas" FontSize="12" Background="#FAFAFA" />
+        </GroupBox>
+
+        <StatusBar Grid.Row="5" Margin="0,8,0,0">
+            <StatusBarItem>
+                <TextBlock x:Name="StatusText" Text="Готово" />
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>

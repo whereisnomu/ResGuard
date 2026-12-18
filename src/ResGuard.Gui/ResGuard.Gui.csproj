@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>ResGuard.Gui</RootNamespace>
+    <AssemblyName>ResGuard.Gui</AssemblyName>
+    <StartupObject>ResGuard.Gui.App</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />
+  </ItemGroup>
+</Project>

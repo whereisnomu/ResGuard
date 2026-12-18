@@ -31,6 +31,11 @@ public sealed record LaunchPlan
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        if (options.JobName is not null && string.IsNullOrWhiteSpace(options.JobName))
+        {
+            throw new ArgumentException("Job name must not be empty.", nameof(options));
+        }
+
         string executablePath = Path.GetFullPath(
             options.ExecutablePath,
             options.WorkingDirectory ?? Environment.CurrentDirectory);

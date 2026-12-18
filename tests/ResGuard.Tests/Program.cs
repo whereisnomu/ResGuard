@@ -31,6 +31,8 @@ internal static class Program
         ProcessLauncherTests.Run(runner);
         PresetTests.Run(runner);
         PresetAdvisorTests.Run(runner);
+        WatchdogTests.Run(runner);
+        ShortcutTests.Run(runner);
         CalibrationTests.Run(runner);
 
         if (integration)

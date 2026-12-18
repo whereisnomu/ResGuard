@@ -10,6 +10,25 @@ internal static class NativeMethods
     [DllImport(Kernel32, CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
 
+    [DllImport(Kernel32, CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern IntPtr OpenJobObjectW(
+        uint dwDesiredAccess,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
+        string lpName);
+
+    [DllImport(Kernel32, SetLastError = true)]
+    internal static extern IntPtr OpenProcess(
+        uint dwDesiredAccess,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
+        uint dwProcessId);
+
+    [DllImport(Kernel32, SetLastError = true)]
+    internal static extern uint WaitForMultipleObjects(
+        uint nCount,
+        IntPtr[] lpHandles,
+        [MarshalAs(UnmanagedType.Bool)] bool bWaitAll,
+        uint dwMilliseconds);
+
     [DllImport(Kernel32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetInformationJobObject(

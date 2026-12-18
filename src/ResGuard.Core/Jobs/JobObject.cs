@@ -28,6 +28,26 @@ public sealed class JobObject : IDisposable
         return new JobObject(new SafeJobHandle(raw));
     }
 
+    /// <summary>Opens an existing named job, e.g. from the watchdog process.</summary>
+    public static JobObject Open(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        IntPtr raw = NativeMethods.OpenJobObjectW(
+            JobAccessRights.Terminate | JobAccessRights.SetAttributes | JobAccessRights.Query,
+            bInheritHandle: false,
+            name);
+
+        if (raw == IntPtr.Zero)
+        {
+            throw new Win32Exception(
+                Marshal.GetLastWin32Error(),
+                $"OpenJobObjectW('{name}') failed.");
+        }
+
+        return new JobObject(new SafeJobHandle(raw));
+    }
+
     public void ApplyLimits(JobLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);

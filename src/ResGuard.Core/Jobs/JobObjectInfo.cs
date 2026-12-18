@@ -25,6 +25,21 @@ internal static class JobObjectLimitFlags
     internal const uint KillOnJobClose = 0x0000_2000;
 }
 
+internal static class JobAccessRights
+{
+    internal const uint AssignProcess = 0x0000_0001;
+    internal const uint SetAttributes = 0x0000_0002;
+    internal const uint Query = 0x0000_0004;
+    internal const uint Terminate = 0x0000_0008;
+}
+
+internal static class ProcessAccessRights
+{
+    internal const uint Terminate = 0x0000_0001;
+    internal const uint QueryLimitedInformation = 0x0000_1000;
+    internal const uint Synchronize = 0x0010_0000;
+}
+
 internal static class CpuRateControlFlags
 {
     internal const uint Enable = 0x0000_0001;
