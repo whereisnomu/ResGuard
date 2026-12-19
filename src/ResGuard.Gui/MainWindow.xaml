@@ -534,6 +534,14 @@
                                                  SelectionChanged="OnGpuAdapterSelected" />
                                         <TextBlock Margin="0,4,0,0" Style="{StaticResource Hint}"
                                                    Text="Выбор адаптера задаёт штатное предпочтение Windows iGPU/dGPU. Жёсткая привязка к конкретной карте или эмуляция её модели не поддерживаются." />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock VerticalAlignment="Center" Text="VRAM-бюджет, МБ:" />
+                                            <TextBox x:Name="VramLimitBox" Width="100" Height="26"
+                                                     Margin="8,0,0,0" Tag="Авто" />
+                                            <TextBlock Margin="8,0,0,0" VerticalAlignment="Center"
+                                                       Style="{StaticResource Hint}"
+                                                       Text="при превышении FPS автоматически снижается" />
+                                        </StackPanel>
 
                                         <CheckBox x:Name="KillOnCloseCheck" Margin="0,12,0,0"
                                                   Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />

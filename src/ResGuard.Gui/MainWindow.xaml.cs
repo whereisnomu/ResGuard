@@ -1325,11 +1325,31 @@ public partial class MainWindow : Window
                 }
 
                 string fps = string.Empty;
+                string vram = string.Empty;
                 if (running.HookChannel is not null)
                 {
                     try
                     {
-                        fps = $" · FPS {running.HookChannel.Read().MeasuredFps:0.0}";
+                        HookStats hookStats = running.HookChannel.Read();
+                        fps = $" · FPS {hookStats.MeasuredFps:0.0}";
+                        if (running.VramLimitMegabytes is ulong vramLimit)
+                        {
+                            vram = $" · VRAM {hookStats.VramUsedMegabytes:0}/{vramLimit} MB";
+                            if (hookStats.VramUsedMegabytes > vramLimit && !running.VramThrottled)
+                            {
+                                running.SavedTargetFps = running.HookChannel.TargetFps;
+                                uint current = running.HookChannel.TargetFps;
+                                running.HookChannel.TargetFps = current == 0 ? 0 : Math.Max(10u, current / 2);
+                                running.VramThrottled = true;
+                                Log($"VRAM {hookStats.VramUsedMegabytes:0} > {vramLimit} МБ: FPS снижен до {running.HookChannel.TargetFps}.");
+                            }
+                            else if (hookStats.VramUsedMegabytes <= vramLimit && running.VramThrottled)
+                            {
+                                running.HookChannel.TargetFps = running.SavedTargetFps ?? running.HookChannel.TargetFps;
+                                running.VramThrottled = false;
+                                Log("VRAM вернулся в бюджет: FPS восстановлен.");
+                            }
+                        }
                     }
                     catch (ObjectDisposedException)
                     {
@@ -1338,7 +1358,7 @@ public partial class MainWindow : Window
 
                 running.Stats =
                     $"PID {running.ProcessId} · CPU {cpuPercent:0.0}% · {memory} · " +
-                    $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{fps}";
+                    $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{vram}{fps}";
             }
             catch (ArgumentException)
             {
@@ -1562,6 +1582,19 @@ public partial class MainWindow : Window
                 running.HookChannel.TargetFps = (uint)Math.Round(FpsSlider.Value);
                 running.HookChannel.LimiterEnabled = true;
                 Log($"Hook DLL загружена в '{running.DisplayName}' (base 0x{module.ToInt64():X}); FPS cap = {running.HookChannel.TargetFps}.");
+
+                if (VramLimitBox.Text.Trim().Length > 0)
+                {
+                    ulong vramLimit = ParseULong(VramLimitBox.Text, "VRAM-бюджет");
+                    if (vramLimit < 256)
+                    {
+                        throw new ArgumentException("VRAM-бюджет должен быть не меньше 256 МБ.");
+                    }
+
+                    running.VramLimitMegabytes = vramLimit;
+                    running.SavedTargetFps = running.HookChannel.TargetFps;
+                    Log($"VRAM-бюджет: {vramLimit} МБ; при превышении FPS будет снижен.");
+                }
             }
         }
 
@@ -1968,6 +2001,12 @@ public partial class MainWindow : Window
         public bool GpuApplied { get; set; }
 
         public bool RamWarningRaised { get; set; }
+
+        public ulong? VramLimitMegabytes { get; set; }
+
+        public uint? SavedTargetFps { get; set; }
+
+        public bool VramThrottled { get; set; }
 
         /// <summary>Recent CPU load samples (bar heights) for the session sparkline.</summary>
         public ObservableCollection<double> CpuHistory { get; } = [];
