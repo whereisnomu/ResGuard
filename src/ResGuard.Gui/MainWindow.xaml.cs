@@ -990,6 +990,7 @@ public partial class MainWindow : Window
         StartButton.IsEnabled = controls.StartEnabled;
         AttachButton.IsEnabled = controls.AttachEnabled;
         StopAllButton.IsEnabled = controls.StopAllEnabled;
+        SessionsEmptyText.Visibility = summary.IsIdle ? Visibility.Visible : Visibility.Collapsed;
         if (summary.IsIdle)
         {
             SetStatus("Готово", StatusTone.Idle);
