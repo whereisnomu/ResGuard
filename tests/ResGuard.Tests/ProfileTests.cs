@@ -26,6 +26,7 @@ internal static class ProfileTests
 
             Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(-1));
             Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(99));
+            Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(int.MinValue));
         });
 
         runner.Run("priority: names round-trip for every value", () =>

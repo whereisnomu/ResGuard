@@ -41,6 +41,7 @@ internal static class CoreSelectionTests
             Assert.Equal("Vega", GpuEraFilter.Token(4));
             Assert.Equal(string.Empty, GpuEraFilter.Token(0));
             Assert.Equal(string.Empty, GpuEraFilter.Token(99));
+            Assert.Equal(string.Empty, GpuEraFilter.Token(-1));
         });
 
         runner.Run("hardware era: maps selector indices to year ranges", () =>
