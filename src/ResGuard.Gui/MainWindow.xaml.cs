@@ -882,6 +882,7 @@ public partial class MainWindow : Window
             UnauthorizedAccessException)
         {
             Log($"Ошибка: {ex.Message}");
+            SetStatus("Ошибка", StatusTone.Error);
             MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1515,6 +1516,7 @@ public partial class MainWindow : Window
             System.Runtime.InteropServices.COMException)
         {
             Log($"Не скопировано: {ex.Message}");
+            SetStatus("Ошибка", StatusTone.Error);
         }
     }
 
@@ -1786,6 +1788,7 @@ public partial class MainWindow : Window
             UnauthorizedAccessException)
         {
             Log($"Ошибка: {ex.Message}");
+            SetStatus("Ошибка", StatusTone.Error);
             MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
