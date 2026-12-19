@@ -139,6 +139,18 @@ signtool verify /pa artifacts\msix\ResGuard.msix
 Add-AppxPackage artifacts\msix\ResGuard.msix
 ```
 
+Важно: `signtool verify` доверяет сертификату из `CurrentUser`, но
+`Add-AppxPackage` проверяет подпись через хранилище **компьютера**. Без
+доверия в `LocalMachine\TrustedPeople` установка возвращает
+`0x800B0109` («корневой сертификат подписи не доверен»). Добавление
+сертификата на уровне компьютера требует прав администратора:
+
+```powershell
+# в сеансе администратора
+Import-Certificate -FilePath dev-cert.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage artifacts\msix\ResGuard.msix
+```
+
 Dev-сертификат нужен только для локальной проверки. Для распространения
 используйте свой сертификат подписи кода (PFX) с тем же `Publisher`, что в
 `AppxManifest.xml` (`CN=whereisnomu` или ваша организация).
