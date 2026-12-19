@@ -366,7 +366,8 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
   keeping the hook and overlay available.
 - GUI extras: saved-profile picker with delete, process-name filter, a live
   CPU/RAM/process/FPS line, Ctrl+Enter to start, Esc to stop, "copy CLI command"
-  and log export, plus preset import/export.
+  and log export, preset import/export, and a light/dark theme toggle
+  (`--theme dark` starts the GUI in the dark palette).
 - The GUI runs several applications at once: every Start/Attach adds a row with
   its own Job Object, watchdog and optional hook; rows stop individually or all
   at once.

@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ResGuard"
         Height="820" Width="980" MinHeight="600" MinWidth="820"
-        Background="#F5F6F8"
+        Background="{DynamicResource AppBackground}"
+        Foreground="{DynamicResource PrimaryText}"
         AllowDrop="True"
         DragOver="OnDragOver"
         Drop="OnDrop"
@@ -11,29 +12,52 @@
         PreviewKeyDown="OnWindowKeyDown"
         FontSize="13">
     <Window.Resources>
+        <SolidColorBrush x:Key="AppBackground" Color="#F5F6F8" />
+        <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="CardBorder" Color="#E3E6EA" />
+        <SolidColorBrush x:Key="PrimaryText" Color="#111827" />
+        <SolidColorBrush x:Key="SecondaryText" Color="#6B7280" />
+        <SolidColorBrush x:Key="Accent" Color="#2D6CDF" />
+        <SolidColorBrush x:Key="AccentText" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="SecondaryButtonBackground" Color="#EEF1F5" />
+        <SolidColorBrush x:Key="SecondaryButtonHover" Color="#E2E7EE" />
+        <SolidColorBrush x:Key="SecondaryButtonText" Color="#1F2937" />
+        <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="InputForeground" Color="#111827" />
+        <SolidColorBrush x:Key="InputBorder" Color="#C9CED6" />
+        <SolidColorBrush x:Key="LogBackground" Color="#FAFAFA" />
+        <SolidColorBrush x:Key="LogForeground" Color="#1F2937" />
+        <SolidColorBrush x:Key="WarningBackground" Color="#FFF4CE" />
+        <SolidColorBrush x:Key="WarningBorder" Color="#E0C060" />
+        <SolidColorBrush x:Key="StatusBackground" Color="#E8F5E9" />
+        <SolidColorBrush x:Key="StatusForeground" Color="#2E7D32" />
+        <SolidColorBrush x:Key="TabSelectedBackground" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="TabHoverBackground" Color="#F0F2F5" />
+
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource CardBackground}" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="20" />
             <Setter Property="Margin" Value="0,0,0,14" />
-            <Setter Property="BorderBrush" Value="#E3E6EA" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
         </Style>
 
         <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#6B7280" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#2D6CDF" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="22,9" />
             <Setter Property="BorderThickness" Value="0" />
@@ -62,8 +86,8 @@
         </Style>
 
         <Style x:Key="SecondaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#EEF1F5" />
-            <Setter Property="Foreground" Value="#1F2937" />
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryButtonText}" />
             <Setter Property="Padding" Value="14,7" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
@@ -76,7 +100,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#E2E7EE" />
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource SecondaryButtonHover}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.45" />
@@ -88,6 +113,7 @@
         </Style>
 
         <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
@@ -97,16 +123,111 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="White" />
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource TabSelectedBackground}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#F0F2F5" />
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource TabHoverBackground}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource InputForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource InputForeground}" />
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource InputBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource InputForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="24" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="2" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                    CornerRadius="4" />
+                            <ContentPresenter Grid.Column="0" Margin="6,0" VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              IsHitTestVisible="False" />
+                            <ToggleButton Grid.Column="0" Grid.ColumnSpan="2" Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0 Z"
+                                  Fill="{DynamicResource SecondaryText}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Border MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Background="{DynamicResource InputBackground}"
+                                        BorderBrush="{DynamicResource InputBorder}"
+                                        BorderThickness="1" CornerRadius="4" Margin="0,2,0,0">
+                                    <ScrollViewer>
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="{DynamicResource InputBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource InputForeground}" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource SecondaryButtonHover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+        </Style>
+
+        <Style TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+        </Style>
+
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
         </Style>
     </Window.Resources>
 
@@ -120,17 +241,23 @@
         <Grid Grid.Row="0" Margin="0,0,0,20">
             <StackPanel>
                 <TextBlock Text="ResGuard" FontSize="26" FontWeight="Bold" />
-                <TextBlock Text="Ограничение ресурсов одного приложения" Foreground="#6B7280" Margin="0,2,0,0" />
-                <TextBlock Margin="0,2,0,0" Foreground="#6B7280">
+                <TextBlock Text="Ограничение ресурсов одного приложения"
+                           Foreground="{DynamicResource SecondaryText}" Margin="0,2,0,0" />
+                <TextBlock Margin="0,2,0,0" Foreground="{DynamicResource SecondaryText}">
                     <Hyperlink NavigateUri="https://github.com/whereisnomu"
                                RequestNavigate="OnOpenAuthor">github.com/whereisnomu</Hyperlink>
                     <Run Text=" · ограничения создают шедевры" />
                 </TextBlock>
             </StackPanel>
-            <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E8F5E9"
-                    CornerRadius="12" Padding="12,4">
-                <TextBlock x:Name="StatusText" Text="Готово" Foreground="#2E7D32" FontWeight="SemiBold" />
-            </Border>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="ThemeButton" Content="Тёмная тема" Style="{StaticResource SecondaryButton}"
+                        Margin="0,0,12,0" Click="OnToggleTheme" />
+                <Border Background="{DynamicResource StatusBackground}" CornerRadius="12" Padding="12,4">
+                    <TextBlock x:Name="StatusText" Text="Готово"
+                               Foreground="{DynamicResource StatusForeground}" FontWeight="SemiBold" />
+                </Border>
+            </StackPanel>
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
@@ -150,8 +277,9 @@
                                     Margin="8,0,0,0" Click="OnBrowse" />
                         </Grid>
 
-                        <TextBlock x:Name="DetectionText" Margin="0,8,0,0" Foreground="#374151"
-                                   TextWrapping="Wrap" Text="ПО не выбрано." />
+                        <TextBlock x:Name="DetectionText" Margin="0,8,0,0"
+                                   Foreground="{DynamicResource SecondaryText}"
+                                   TextWrapping="Wrap" Text="Перетащите .exe в окно или выберите файл." />
 
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
@@ -175,7 +303,7 @@
                 </Border>
 
                 <Border Style="{StaticResource Card}">
-                    <TabControl>
+                    <TabControl Background="Transparent" BorderThickness="0">
                         <TabItem Header="Запуск">
                             <StackPanel Margin="0,12,0,0">
                                 <Grid Margin="0,0,0,10">
@@ -188,7 +316,8 @@
                                     <ComboBox x:Name="PerformancePresetBox" Grid.Column="1" Height="28"
                                               DisplayMemberPath="Label" SelectionChanged="OnPerformancePresetChanged" />
                                     <TextBlock x:Name="PerformancePresetHint" Grid.Column="2" Margin="8,0,0,0"
-                                               VerticalAlignment="Center" Foreground="#6B7280" TextWrapping="Wrap" />
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" />
                                 </Grid>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -230,9 +359,10 @@
                                             <Button Content="Снять" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnNoCores" />
                                             <Button Content="1 поток/ядро" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnOneThreadPerCore" />
                                             <Button Content="P-ядра" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnPerformanceCores" />
-                                            <TextBlock x:Name="CoreSummaryText" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#6B7280" />
+                                            <TextBlock x:Name="CoreSummaryText" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource SecondaryText}" />
                                         </StackPanel>
-                                        <Border BorderBrush="#E3E6EA" BorderThickness="1" Margin="0,8,0,0" MaxHeight="78">
+                                        <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Margin="0,8,0,0" MaxHeight="78">
                                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                                 <WrapPanel x:Name="CoresPanel" Margin="4" />
                                             </ScrollViewer>
@@ -283,8 +413,9 @@
 
                                         <CheckBox x:Name="HookCheck" Margin="0,10,0,0"
                                                   Content="GPU/FPS хук (DLL-инъекция)" />
-                                        <Border Background="#FFF4CE" BorderBrush="#E0C060" BorderThickness="1"
-                                                CornerRadius="4" Padding="10" Margin="0,8,0,0">
+                                        <Border Background="{DynamicResource WarningBackground}"
+                                                BorderBrush="{DynamicResource WarningBorder}"
+                                                BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,8,0,0">
                                             <StackPanel>
                                                 <TextBlock TextWrapping="Wrap" FontSize="12"
                                                            Text="GPU/FPS-лимитер и оверлей используют DLL-инъекцию и не рекомендуются для сетевых игр с kernel-античитами (EAC, Vanguard, BattlEye) во избежание ложных срабатываний." />
@@ -358,8 +489,8 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Stats}" Foreground="#4B5563" FontSize="12" />
-                                            <TextBlock Text="{Binding Status}" Foreground="#6B7280" FontSize="11" />
+                                            <TextBlock Text="{Binding Stats}" Foreground="{DynamicResource SecondaryText}" FontSize="12" />
+                                            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource SecondaryText}" FontSize="11" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Content="Остановить" Style="{StaticResource SecondaryButton}"
                                                 VerticalAlignment="Center" Click="OnStopEntry" />
@@ -387,7 +518,10 @@
                 <TextBlock DockPanel.Dock="Top" Text="Журнал" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
                 <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                         FontFamily="Consolas" FontSize="12" Background="#FAFAFA" BorderThickness="0" />
+                         FontFamily="Consolas" FontSize="12"
+                         Background="{DynamicResource LogBackground}"
+                         Foreground="{DynamicResource LogForeground}"
+                         BorderThickness="0" />
             </DockPanel>
         </Border>
     </Grid>

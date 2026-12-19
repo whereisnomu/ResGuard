@@ -45,10 +45,19 @@ public partial class MainWindow : Window
     private bool _suppressCategoryChange;
     private bool _suppressProfileSelection;
     private bool _suppressPresetChange;
+    private bool _darkTheme;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        if (App.StartupDarkTheme)
+        {
+            _darkTheme = true;
+            Theme.Apply(Resources, dark: true);
+            ThemeButton.Content = "Светлая тема";
+        }
+
         SessionsList.ItemsSource = _sessions;
         _presetPath = ResolvePresetPath();
 
@@ -527,6 +536,13 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- launch
+
+    private void OnToggleTheme(object sender, RoutedEventArgs e)
+    {
+        _darkTheme = !_darkTheme;
+        Theme.Apply(Resources, _darkTheme);
+        ThemeButton.Content = _darkTheme ? "Светлая тема" : "Тёмная тема";
+    }
 
     private void OnOpenAuthor(object sender, RequestNavigateEventArgs e)
     {
