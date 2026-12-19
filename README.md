@@ -110,6 +110,39 @@ CLI:
 MSIX без подписи не устанавливается: для установки нужен сертификат подписи кода
 (это отдельный шаг, сертификат предоставляет пользователь).
 
+### Подпись и установка (dev-сертификат)
+
+```powershell
+$cert = New-SelfSignedCertificate -Type Custom -Subject "CN=whereisnomu" `
+    -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+    -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+$password = ConvertTo-SecureString "resguard-dev" -Force -AsPlainText
+Export-PfxCertificate -Cert $cert -FilePath dev-cert.pfx -Password $password
+Export-Certificate -Cert $cert -FilePath dev-cert.cer
+
+.\scripts\package-msix.ps1 -PfxPath dev-cert.pfx -PfxPassword resguard-dev
+```
+
+Доверие сертификату требует подтверждения пользователя в диалоге Windows:
+
+```text
+двойной клик dev-cert.cer
+  -> Установить сертификат
+  -> Текущий пользователь
+  -> Доверенные корневые центры сертификации
+```
+
+После этого:
+
+```powershell
+signtool verify /pa artifacts\msix\ResGuard.msix
+Add-AppxPackage artifacts\msix\ResGuard.msix
+```
+
+Dev-сертификат нужен только для локальной проверки. Для распространения
+используйте свой сертификат подписи кода (PFX) с тем же `Publisher`, что в
+`AppxManifest.xml` (`CN=whereisnomu` или ваша организация).
+
 ## CLI для агентов и программистов
 
 - `--json` — JSONL-записи `plan`/`result`, `--quiet` — только код выхода.
