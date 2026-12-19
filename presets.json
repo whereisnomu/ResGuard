@@ -486,6 +486,84 @@
       "referencePassmarkSingleThread": 3235,
       "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
       "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i7-920-4c8t",
+      "year": 2008,
+      "gpu": "NVIDIA GeForce GTX 260",
+      "description": "Nehalem (2008): Core i7-920 + GTX 260 + 8 ГБ ОЗУ",
+      "cpuMatch": "Core i7-920",
+      "cores": 4,
+      "threads": 8,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1214,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-phenom-ii-x4-955-4c4t",
+      "year": 2009,
+      "gpu": "AMD Radeon HD 5770",
+      "description": "Phenom II (2009): X4 955 + HD 5770 + 4 ГБ ОЗУ",
+      "cpuMatch": "Phenom II X4 955",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 1298,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i5-3570k-4c4t",
+      "year": 2012,
+      "gpu": "Intel HD Graphics 4000",
+      "description": "Ivy Bridge (2012): i5-3570K + HD 4000 + 8 ГБ ОЗУ",
+      "cpuMatch": "Core i5-3570K",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 2044,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-fx-8350-8c8t",
+      "year": 2012,
+      "gpu": "AMD Radeon HD 7970",
+      "description": "Vishera (2012): FX-8350 + HD 7970 + 8 ГБ ОЗУ",
+      "cpuMatch": "FX-8350",
+      "cores": 8,
+      "threads": 8,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1580,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i7-7700hq-4c8t",
+      "year": 2017,
+      "gpu": "NVIDIA GeForce GTX 1050 Ti",
+      "description": "Игровой ноутбук (2017): i7-7700HQ + GTX 1050 Ti + 16 ГБ ОЗУ",
+      "cpuMatch": "Core i7-7700HQ",
+      "cores": 4,
+      "threads": 8,
+      "typicalRamMegabytes": 16384,
+      "referencePassmarkSingleThread": 2047,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "amd-ryzen-5-7600-6c12t",
+      "year": 2023,
+      "gpu": "AMD Radeon RX 6700 XT",
+      "description": "Zen 4 (2023): Ryzen 5 7600 + RX 6700 XT + 32 ГБ ОЗУ",
+      "cpuMatch": "Ryzen 5 7600",
+      "cores": 6,
+      "threads": 12,
+      "typicalRamMegabytes": 32768,
+      "referencePassmarkSingleThread": 4127,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
     }
   ]
 }
