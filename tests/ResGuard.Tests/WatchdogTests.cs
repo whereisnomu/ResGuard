@@ -192,6 +192,15 @@ internal static class WatchdogTests
             }
         });
 
+        runner.Run("watchdog: options have safe defaults", () =>
+        {
+            var options = new WatchdogOptions { ParentProcessId = 1, JournalPath = "journal.json" };
+            Assert.Equal(1000, options.HeartbeatTimeoutMilliseconds);
+            Assert.Equal(1000, options.RollbackDeadlineMilliseconds);
+            Assert.True(options.TerminateTargetOnRollback, "Terminating the target is the safe default.");
+            Assert.True(options.TargetProcessId is null, "The target is optional.");
+        });
+
         runner.Run("watchdog: outcome maps to documented exit codes", () =>
         {
             Assert.Equal(0, new WatchdogOutcome("shutdown", false, TimeSpan.Zero, [], true).ExitCode);

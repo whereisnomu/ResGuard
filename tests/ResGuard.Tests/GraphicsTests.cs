@@ -13,6 +13,25 @@ internal static class GraphicsTests
 {
     public static void Run(TestRunner runner, bool integration)
     {
+        runner.Run("graphics: hook stats convert VRAM bytes to megabytes", () =>
+        {
+            var stats = new HookStats(
+                Status: HookStatus.Ready,
+                LimiterEnabled: true,
+                OverlayEnabled: false,
+                TargetFps: 60,
+                MeasuredFps: 30,
+                FrameCount: 10,
+                VramUsedBytes: 2UL * 1024 * 1024,
+                VramBudgetBytes: 4UL * 1024 * 1024,
+                AdapterLuidLow: 0,
+                AdapterLuidHigh: 0,
+                Diagnostics: 0);
+
+            Assert.Equal(2.0, stats.VramUsedMegabytes);
+            Assert.Equal(4.0, stats.VramBudgetMegabytes);
+        });
+
         runner.Run("graphics: shared state layout matches the native ABI", () =>
         {
             Assert.Equal(72, Marshal.SizeOf<HookSharedStateNative>());
