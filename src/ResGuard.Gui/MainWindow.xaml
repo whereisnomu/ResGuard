@@ -246,7 +246,7 @@
                 <TextBlock Margin="0,2,0,0" Foreground="{DynamicResource SecondaryText}">
                     <Hyperlink NavigateUri="https://github.com/whereisnomu"
                                RequestNavigate="OnOpenAuthor">github.com/whereisnomu</Hyperlink>
-                    <Run Text=" · ограничения создают шедевры" />
+                    <Run Text=" · ограничения позволяют создавать что-то реально прикольное!" />
                 </TextBlock>
             </StackPanel>
 
