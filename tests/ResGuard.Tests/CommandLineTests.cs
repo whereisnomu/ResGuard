@@ -98,7 +98,7 @@ internal static class CommandLineTests
                 Priority = JobPriority.BelowNormal,
             });
 
-            string command = ResGuard.Gui.MainWindow.BuildShortcutArguments(plan);
+            string command = ShortcutCommand.Build(plan);
             Assert.True(command.StartsWith("--launch ", StringComparison.Ordinal), "Command starts with --launch.");
             Assert.True(command.Contains("--cores 0", StringComparison.Ordinal), "Cores are included.");
             Assert.True(command.Contains("--cpu-percent 50", StringComparison.Ordinal), "CPU is included.");

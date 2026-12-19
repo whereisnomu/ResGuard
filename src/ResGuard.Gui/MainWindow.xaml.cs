@@ -1810,7 +1810,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            string arguments = BuildShortcutArguments(plan);
+            string arguments = ShortcutCommand.Build(plan);
             ShortcutFactory.Create(
                 dialog.FileName,
                 SelfPath.Resolve(),
