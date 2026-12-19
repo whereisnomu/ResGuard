@@ -28,6 +28,14 @@ internal static class ProfileTests
             Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(99));
         });
 
+        runner.Run("priority: names round-trip for every value", () =>
+        {
+            foreach (JobPriority priority in Enum.GetValues<JobPriority>())
+            {
+                Assert.Equal(priority, JobPriorityMap.Parse(JobPriorityMap.ToCliValue(priority)));
+            }
+        });
+
         runner.Run("profiles: upsert and round-trip case-insensitively", () =>
         {
             string path = Path.Combine(Path.GetTempPath(), $"resguard-profiles-{Guid.NewGuid():N}.json");

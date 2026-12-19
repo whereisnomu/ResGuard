@@ -32,6 +32,11 @@ internal static class GraphicsTests
             Assert.Equal(4.0, stats.VramBudgetMegabytes);
         });
 
+        runner.Run("graphics: shared memory name includes the pid", () =>
+        {
+            Assert.Equal(@"Local\ResGuard.Hook.42", HookProtocol.SharedMemoryName(42));
+        });
+
         runner.Run("graphics: shared state layout matches the native ABI", () =>
         {
             Assert.Equal(72, Marshal.SizeOf<HookSharedStateNative>());

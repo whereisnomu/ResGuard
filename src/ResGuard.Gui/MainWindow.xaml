@@ -422,6 +422,7 @@
                                     <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="CPU, % ядер:" />
                                     <Slider x:Name="CpuSlider" Grid.Row="0" Grid.Column="1" Minimum="0.3125"
                                             Maximum="100" Value="60" VerticalAlignment="Center" Margin="0,6"
+                                            ToolTip="Процент от выбранных ядер CPU"
                                             ValueChanged="OnCpuSliderChanged" />
                                     <TextBlock x:Name="CpuValueText" Grid.Row="0" Grid.Column="2"
                                                VerticalAlignment="Center" Margin="8,0,0,0" Text="60%" />
