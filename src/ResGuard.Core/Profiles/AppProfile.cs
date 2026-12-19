@@ -18,6 +18,10 @@ public sealed record AppProfile
 
     public ulong? RamMegabytes { get; init; }
 
+    public ulong? DiskMegabytesPerSecond { get; init; }
+
+    public ulong? DiskIops { get; init; }
+
     public bool KillOnJobClose { get; init; }
 
     /// <summary>Launch without CPU/RAM/affinity limits, keeping hook and overlay available.</summary>

@@ -40,6 +40,10 @@ internal sealed class LaunchArguments
 
     public int? StatsIntervalSeconds { get; private set; }
 
+    public ulong? DiskMegabytesPerSecond { get; private set; }
+
+    public ulong? DiskIops { get; private set; }
+
     public string? WorkingDirectory { get; private set; }
 
     public string? PresetFile { get; private set; }
@@ -143,6 +147,12 @@ internal sealed class LaunchArguments
                 case "--stats-interval":
                     parsed.StatsIntervalSeconds = ParseInt(Value(), name);
                     break;
+                case "--disk-mbps":
+                    parsed.DiskMegabytesPerSecond = ParseULong(Value(), name);
+                    break;
+                case "--disk-iops":
+                    parsed.DiskIops = ParseULong(Value(), name);
+                    break;
                 case "--working-dir":
                     parsed.WorkingDirectory = Value();
                     break;
@@ -195,6 +205,11 @@ internal sealed class LaunchArguments
         if (parsed.StatsIntervalSeconds is <= 0)
         {
             throw new ArgumentException("Option '--stats-interval' must be a positive number of seconds.");
+        }
+
+        if (parsed.DiskMegabytesPerSecond is 0 || parsed.DiskIops is 0)
+        {
+            throw new ArgumentException("Disk limits must be positive.");
         }
 
         return parsed;

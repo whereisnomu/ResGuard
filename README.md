@@ -366,7 +366,7 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
   keeping the hook and overlay available.
 - GUI extras: saved-profile picker with delete, process-name filter, a live
   CPU/RAM/process/FPS line, Ctrl+Enter to start, Esc to stop, "copy CLI command"
-  and log export.
+  and log export, plus preset import/export.
 - The GUI runs several applications at once: every Start/Attach adds a row with
   its own Job Object, watchdog and optional hook; rows stop individually or all
   at once.
@@ -389,6 +389,12 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
 
 `resguard version` prints the build version and
 `resguard presets match "<cpu name>"` maps a CPU name to a preset.
+
+`--disk-mbps` / `--disk-iops` call the documented I/O rate control API.
+Microsoft marks `SetIoRateControlInformationJobObject` unsupported since
+Windows 10 version 1607; on current Windows the call is accepted but not
+enforced (measured on the development machine). No supported user-mode
+alternative exists for hard disk bandwidth limits.
 - Critical system processes are refused. The anti-cheat guard also refuses
   attach to protected processes.
 

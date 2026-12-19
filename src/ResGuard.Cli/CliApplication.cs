@@ -50,6 +50,8 @@ internal static class CliApplication
         Console.WriteLine("  --process-memory-mb <mb>  Per-process memory limit (minimum 512)");
         Console.WriteLine("  --timeout <seconds>   Stop the governed tree after the timeout");
         Console.WriteLine("  --stats-interval <s>  Print live job statistics every s seconds");
+        Console.WriteLine("  --disk-mbps <mb>      Disk bandwidth limit for the target volume");
+        Console.WriteLine("  --disk-iops <n>       Disk IOPS limit for the target volume");
         Console.WriteLine("  --dry-run             Validate and print the plan without starting");
         Console.WriteLine("  --json                Machine-readable plan/result lines (JSONL)");
         Console.WriteLine("  --quiet               No human-readable output, exit code only");

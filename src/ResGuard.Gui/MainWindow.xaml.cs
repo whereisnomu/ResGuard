@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private readonly string _profilePath = ProfileStore.DefaultPath;
     private readonly List<CheckBox> _coreCheckBoxes = [];
     private readonly DispatcherTimer _statsTimer;
+    private string _presetPath = string.Empty;
     private List<ProcessChoice> _allProcessChoices = [];
     private MemoryStatus? _memoryStatus;
     private PeArchitecture _targetArchitecture = PeArchitecture.Unknown;
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SessionsList.ItemsSource = _sessions;
+        _presetPath = ResolvePresetPath();
 
         BuildCoreCheckBoxes();
         ConfigureSliders();
@@ -322,19 +324,13 @@ public partial class MainWindow : Window
     {
         try
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "presets.json");
-            if (!File.Exists(path))
-            {
-                path = "presets.json";
-            }
-
-            if (!File.Exists(path))
+            if (!File.Exists(_presetPath))
             {
                 Log("Пресеты производительности: presets.json не найден.");
                 return;
             }
 
-            PresetCatalog catalog = PresetStore.Load(path);
+            PresetCatalog catalog = PresetStore.Load(_presetPath);
             _suppressPresetChange = true;
             PerformancePresetBox.ItemsSource = catalog.PerformancePresets;
             PerformancePresetBox.SelectedIndex = -1;
@@ -347,6 +343,95 @@ public partial class MainWindow : Window
             UnauthorizedAccessException)
         {
             Log($"Пресеты производительности не загружены: {ex.Message}");
+        }
+    }
+
+    private static string ResolvePresetPath()
+    {
+        string user = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "ResGuard",
+            "presets.json");
+        if (File.Exists(user))
+        {
+            return user;
+        }
+
+        string shipped = Path.Combine(AppContext.BaseDirectory, "presets.json");
+        return File.Exists(shipped) ? shipped : user;
+    }
+
+    private void OnExportPresets(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            PresetCatalog catalog = PresetStore.Load(_presetPath);
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт пресетов",
+                Filter = "JSON (*.json)|*.json",
+                FileName = "resguard-presets.json",
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            PresetStore.Save(dialog.FileName, catalog);
+            Log($"Пресеты экспортированы: {dialog.FileName}");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException)
+        {
+            Log($"Экспорт пресетов не удался: {ex.Message}");
+        }
+    }
+
+    private void OnImportPresets(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Импорт пресетов",
+            Filter = "JSON (*.json)|*.json",
+            CheckFileExists = true,
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            PresetCatalog imported = PresetStore.Load(dialog.FileName);
+            PresetCatalog existing = File.Exists(_presetPath)
+                ? PresetStore.Load(_presetPath)
+                : new PresetCatalog();
+            PresetCatalog merged = PresetStore.Merge(existing, imported);
+
+            string userPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "ResGuard",
+                "presets.json");
+            PresetStore.Save(userPath, merged);
+            _presetPath = userPath;
+            ConfigurePerformancePresets();
+            Log(
+                $"Импортировано: {imported.Presets.Count} аппаратных пресетов, " +
+                $"{imported.PerformancePresets.Count} performance-тиров.");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException or
+            ArgumentException)
+        {
+            Log($"Импорт пресетов не удался: {ex.Message}");
         }
     }
 
@@ -398,6 +483,40 @@ public partial class MainWindow : Window
             RamMegabytes = monitorOnly ? null : (ulong)Math.Round(RamSlider.Value),
             KillOnJobClose = KillOnCloseCheck.IsChecked == true,
             Priority = monitorOnly ? null : SelectedPriority,
+            IoRateControl = BuildIoLimits(executablePath),
+        };
+    }
+
+    private JobIoLimits? BuildIoLimits(string executablePath)
+    {
+        string mbpsText = DiskMbpsBox.Text.Trim();
+        string iopsText = DiskIopsBox.Text.Trim();
+        if (mbpsText.Length == 0 && iopsText.Length == 0)
+        {
+            return null;
+        }
+
+        if (executablePath.Length == 0)
+        {
+            Log("Диск-лимит не применён: для присоединения нужен путь к .exe.");
+            return null;
+        }
+
+        ulong mbps = mbpsText.Length == 0 ? 0 : ParseULong(mbpsText, "МБ/с");
+        ulong iops = iopsText.Length == 0 ? 0 : ParseULong(iopsText, "IOPS");
+        if (mbps == 0 && iops == 0)
+        {
+            return null;
+        }
+
+        string volume = Path.GetPathRoot(Path.GetFullPath(executablePath))
+            ?? throw new ArgumentException("Не удалось определить том цели.");
+
+        return new JobIoLimits
+        {
+            MaxBandwidthBytesPerSecond = mbps > 0 ? checked((long)(mbps * 1024 * 1024)) : 0,
+            MaxIops = iops > 0 ? checked((long)iops) : 0,
+            VolumeName = volume,
         };
     }
 
@@ -1379,6 +1498,8 @@ public partial class MainWindow : Window
 
             CpuSlider.Value = Math.Clamp(profile.CpuPercent ?? 60, CpuSlider.Minimum, CpuSlider.Maximum);
             RamSlider.Value = Math.Clamp((double)(profile.RamMegabytes ?? 1024), RamSlider.Minimum, RamSlider.Maximum);
+            DiskMbpsBox.Text = profile.DiskMegabytesPerSecond?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            DiskIopsBox.Text = profile.DiskIops?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             FpsSlider.Value = Math.Clamp(profile.FpsLimit, 0, FpsSlider.Maximum);
             KillOnCloseCheck.IsChecked = profile.KillOnJobClose;
             MonitorOnlyCheck.IsChecked = profile.MonitorOnly;
@@ -1416,6 +1537,12 @@ public partial class MainWindow : Window
                 Cores = SelectedCores.Count == 0 ? null : SelectedCores,
                 CpuPercent = CpuSlider.Value,
                 RamMegabytes = (ulong)Math.Round(RamSlider.Value),
+                DiskMegabytesPerSecond = DiskMbpsBox.Text.Trim().Length == 0
+                    ? null
+                    : ParseULong(DiskMbpsBox.Text, "МБ/с"),
+                DiskIops = DiskIopsBox.Text.Trim().Length == 0
+                    ? null
+                    : ParseULong(DiskIopsBox.Text, "IOPS"),
                 KillOnJobClose = plan.Limits.KillOnJobClose,
                 MonitorOnly = MonitorOnlyCheck.IsChecked == true,
                 Priority = SelectedPriority,
@@ -1442,6 +1569,13 @@ public partial class MainWindow : Window
         {
             Log($"Профиль не сохранён: {ex.Message}");
         }
+    }
+
+    private static ulong ParseULong(string text, string field)
+    {
+        return ulong.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong value)
+            ? value
+            : throw new ArgumentException($"Поле «{field}»: ожидается неотрицательное целое число.");
     }
 
     private void Log(string message)

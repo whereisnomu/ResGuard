@@ -74,6 +74,11 @@ internal static class NativeMethods
     internal static extern uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
 
     [DllImport(Kernel32, SetLastError = true)]
+    internal static extern uint SetIoRateControlInformationJobObject(
+        SafeJobHandle hJob,
+        ref JOBOBJECT_IO_RATE_CONTROL_INFORMATION info);
+
+    [DllImport(Kernel32, SetLastError = true)]
     internal static extern uint ResumeThread(IntPtr hThread);
 
     [DllImport(Kernel32, SetLastError = true)]

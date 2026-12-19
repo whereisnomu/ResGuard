@@ -125,8 +125,38 @@ public static class PresetStore
         }
     }
 
-    public static void ValidateAnchor(CalibrationAnchor anchor)
+    /// <summary>Merges an imported catalog into an existing one; imported entries win by name.</summary>
+    public static PresetCatalog Merge(PresetCatalog existing, PresetCatalog imported)
     {
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(imported);
+        Validate(existing);
+        Validate(imported);
+
+        var hardware = existing.Presets.ToDictionary(
+            preset => preset.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (ResourcePreset preset in imported.Presets)
+        {
+            hardware[preset.Name] = preset;
+        }
+
+        var performance = existing.PerformancePresets.ToDictionary(
+            preset => preset.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (PerformancePreset preset in imported.PerformancePresets)
+        {
+            performance[preset.Name] = preset;
+        }
+
+        return existing with
+        {
+            SchemaVersion = CurrentSchemaVersion,
+            Anchor = existing.Anchor ?? imported.Anchor,
+            Presets = hardware.Values.OrderBy(preset => preset.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+            PerformancePresets = performance.Values.OrderBy(preset => preset.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+    }
+
+    public static void ValidateAnchor(CalibrationAnchor anchor)    {
         ArgumentNullException.ThrowIfNull(anchor);
 
         if (string.IsNullOrWhiteSpace(anchor.Cpu))

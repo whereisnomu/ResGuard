@@ -49,6 +49,11 @@ internal static class CpuRateControlFlags
     internal const uint HardCap = 0x0000_0004;
 }
 
+internal static class JobIoRateControlFlags
+{
+    internal const uint Enable = 0x0000_0001;
+}
+
 internal static class ProcessCreationFlags
 {
     internal const uint Suspended = 0x0000_0004;
@@ -97,6 +102,17 @@ internal struct JOBOBJECT_CPU_RATE_CONTROL_INFORMATION
 {
     internal uint ControlFlags;
     internal uint CpuRate;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct JOBOBJECT_IO_RATE_CONTROL_INFORMATION
+{
+    internal long MaxIops;
+    internal long MaxBandwidth;
+    internal long ReservationIops;
+    internal IntPtr VolumeName;
+    internal uint BaseIoSize;
+    internal uint ControlFlags;
 }
 
 [StructLayout(LayoutKind.Sequential)]

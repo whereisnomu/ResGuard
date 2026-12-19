@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 
 namespace ResGuard.Tests;
@@ -125,6 +126,39 @@ internal static class JobIntegrationTests
 
             Assert.True(result.WaitForExit(TimeSpan.FromSeconds(60)), "The allocation fixture did not exit in time.");
             Assert.Equal(3, result.ExitCode, "Expected the fixture to report the job memory limit.");
+        });
+
+        runner.Run("job: I/O rate control is accepted for a governed process", () =>
+        {
+            // Microsoft marks SetIoRateControlInformationJobObject unsupported since
+            // Windows 10 1607. The call succeeds but is not enforced; this test verifies
+            // the API path does not break the launch and the workload completes.
+            string file = Path.Combine(Path.GetTempPath(), $"resguard-io-{Guid.NewGuid():N}.bin");
+            try
+            {
+                var stopwatch = Stopwatch.StartNew();
+                using LaunchResult result = ProcessLauncher.Start(new LaunchOptions
+                {
+                    ExecutablePath = Environment.ProcessPath!,
+                    Arguments = ["io", "--mb", "8", "--file", file],
+                    IoRateControl = new JobIoLimits
+                    {
+                        MaxBandwidthBytesPerSecond = 5 * 1024 * 1024,
+                        VolumeName = Path.GetPathRoot(file)!,
+                    },
+                    KillOnJobClose = true,
+                });
+
+                Assert.True(result.WaitForExit(TimeSpan.FromSeconds(120)), "The I/O fixture did not exit in time.");
+                stopwatch.Stop();
+                Assert.Equal(0, result.ExitCode);
+                Assert.True(File.Exists(file), "The fixture should create the file.");
+                Console.WriteLine($"      I/O rate control accepted; 8 MB finished in {stopwatch.ElapsedMilliseconds} ms (not throttled by Windows)");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
         });
     }
 

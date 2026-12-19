@@ -17,5 +17,15 @@ internal static class CalibrationTests
             Assert.True(result.Elapsed > TimeSpan.Zero, "Elapsed time must be positive.");
             Assert.True(result.LogicalProcessors >= 1, "At least one logical processor is expected.");
         });
+
+        runner.Run("calibration: throttle factor matches the target share", () =>
+        {
+            Assert.Equal(25.0, ThrottleCalculator.ComputePercent(500, 125, 2));
+            Assert.Equal(100.0, ThrottleCalculator.ComputePercent(500, 1000, 2));
+            Assert.Equal(2.5, ThrottleCalculator.ComputePercent(500, 1, 2));
+            Assert.Equal(1.0, ThrottleCalculator.ComputePercent(100, 1, 5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ThrottleCalculator.ComputePercent(0, 100, 2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ThrottleCalculator.ComputePercent(100, 100, 0));
+        });
     }
 }

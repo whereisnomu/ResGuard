@@ -191,6 +191,11 @@
                                                VerticalAlignment="Center" Foreground="#6B7280" TextWrapping="Wrap" />
                                 </Grid>
 
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <Button Content="Импорт пресетов" Style="{StaticResource SecondaryButton}" Click="OnImportPresets" />
+                                    <Button Content="Экспорт пресетов" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="OnExportPresets" />
+                                </StackPanel>
+
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="120" />
@@ -260,6 +265,20 @@
                                                     ValueChanged="OnFpsSliderChanged" />
                                             <TextBlock x:Name="FpsValueText" Grid.Column="2" VerticalAlignment="Center"
                                                        Margin="8,0,0,0" Text="60" />
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock VerticalAlignment="Center" Text="Диск, МБ/с:" />
+                                            <TextBox x:Name="DiskMbpsBox" Grid.Column="1" Height="28" />
+                                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" Text="IOPS:" />
+                                            <TextBox x:Name="DiskIopsBox" Grid.Column="3" Width="110"
+                                                     HorizontalAlignment="Left" Height="28" />
                                         </Grid>
 
                                         <CheckBox x:Name="HookCheck" Margin="0,10,0,0"

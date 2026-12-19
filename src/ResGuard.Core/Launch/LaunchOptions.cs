@@ -31,4 +31,7 @@ public sealed record LaunchOptions
 
     /// <summary>Optional Job Object priority class.</summary>
     public JobPriority? Priority { get; init; }
+
+    /// <summary>Optional disk I/O rate control.</summary>
+    public JobIoLimits? IoRateControl { get; init; }
 }

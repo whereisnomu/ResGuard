@@ -1,3 +1,4 @@
+using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Validation;
 
@@ -50,6 +51,30 @@ internal static class LaunchPlanTests
                 new LaunchOptions { ExecutablePath = CmdExe, ProcessMemoryMegabytes = 512 });
             Assert.Equal(512L * 1024 * 1024, plan.ProcessMemoryLimitBytes);
             Assert.Equal(512L * 1024 * 1024, plan.Limits.ProcessMemoryLimitBytes);
+        });
+
+        runner.Run("plan: I/O rate control requires a volume root and a positive limit", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchPlan.Create(new LaunchOptions
+            {
+                ExecutablePath = CmdExe,
+                IoRateControl = new JobIoLimits { MaxBandwidthBytesPerSecond = 1024 },
+            }));
+            Assert.Throws<ArgumentException>(() => LaunchPlan.Create(new LaunchOptions
+            {
+                ExecutablePath = CmdExe,
+                IoRateControl = new JobIoLimits { VolumeName = @"C:\" },
+            }));
+            LaunchPlan plan = LaunchPlan.Create(new LaunchOptions
+            {
+                ExecutablePath = CmdExe,
+                IoRateControl = new JobIoLimits
+                {
+                    VolumeName = @"C:\",
+                    MaxBandwidthBytesPerSecond = 5 * 1024 * 1024,
+                },
+            });
+            Assert.Equal(5L * 1024 * 1024, plan.Limits.IoRateControl!.MaxBandwidthBytesPerSecond);
         });
 
         runner.Run("plan: affinity and rate are derived from the selected cores", () =>

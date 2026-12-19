@@ -126,6 +126,38 @@ internal static class PresetTests
                 new PerformancePreset { Name = "ok", Label = "Ok", CoreCount = 2, CpuPercent = 60, RamMegabytes = 1024 });
         });
 
+        runner.Run("presets: import merge replaces entries by name", () =>
+        {
+            PresetCatalog existing = SampleCatalog();
+            var imported = new PresetCatalog
+            {
+                SchemaVersion = 3,
+                Presets =
+                [
+                    new ResourcePreset { Name = "weak", MinCpuScore = 100, MaxCpuScore = 200 },
+                    new ResourcePreset { Name = "new-cpu", MinCpuScore = 10, MaxCpuScore = 20 },
+                ],
+                PerformancePresets =
+                [
+                    new PerformancePreset
+                    {
+                        Name = "potato",
+                        Label = "Potato",
+                        CoreCount = 1,
+                        CpuPercent = 40,
+                        RamMegabytes = 512,
+                    },
+                ],
+            };
+
+            PresetCatalog merged = PresetStore.Merge(existing, imported);
+            Assert.Equal(3, merged.Presets.Count);
+            Assert.Equal(200.0, merged.Find("weak")!.MaxCpuScore!.Value);
+            Assert.True(merged.Find("new-cpu") is not null, "The new preset should be added.");
+            Assert.True(merged.FindPerformance("potato") is not null, "The performance tier should be added.");
+            Assert.True(merged.Anchor is not null, "The existing anchor should be preserved.");
+        });
+
         runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>
         {
             PresetCatalog catalog = PresetStore.Load("presets.json");

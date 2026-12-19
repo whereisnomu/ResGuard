@@ -26,6 +26,8 @@ public sealed record LaunchPlan
 
     public required JobPriority? Priority { get; init; }
 
+    public required JobIoLimits? IoRateControl { get; init; }
+
     public double EffectivePercentOfSystem => CpuRateHundredths / 100.0;
 
     public double EffectivePercentOfSelectedCores =>
@@ -79,6 +81,7 @@ public sealed record LaunchPlan
         uint cpuRate = ResolveCpuRate(options.CpuPercent, selectedCoreCount, totalLogicalProcessors);
         long jobMemoryLimitBytes = ResolveMemoryLimit(options.RamMegabytes);
         long processMemoryLimitBytes = ResolveMemoryLimit(options.ProcessMemoryMegabytes);
+        JobIoLimits? ioRateControl = ResolveIoLimits(options.IoRateControl);
 
         var limits = new JobLimits
         {
@@ -88,6 +91,7 @@ public sealed record LaunchPlan
             ProcessMemoryLimitBytes = processMemoryLimitBytes,
             KillOnJobClose = options.KillOnJobClose,
             PriorityClass = options.Priority is JobPriority priority ? JobPriorityMap.ToWin32(priority) : 0,
+            IoRateControl = ioRateControl,
         };
 
         return new LaunchPlan
@@ -106,7 +110,39 @@ public sealed record LaunchPlan
             JobMemoryLimitBytes = jobMemoryLimitBytes,
             ProcessMemoryLimitBytes = processMemoryLimitBytes,
             Priority = options.Priority,
+            IoRateControl = ioRateControl,
         };
+    }
+
+    private static JobIoLimits? ResolveIoLimits(JobIoLimits? limits)
+    {
+        if (limits is null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(limits.VolumeName) ||
+            !string.Equals(
+                Path.GetPathRoot(limits.VolumeName),
+                limits.VolumeName,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                "I/O rate control needs a volume root such as 'C:\\'.",
+                nameof(limits));
+        }
+
+        if (limits.MaxIops < 0 || limits.MaxBandwidthBytesPerSecond < 0 || limits.ReservationIops < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), "I/O limits must be non-negative.");
+        }
+
+        if (limits.MaxIops == 0 && limits.MaxBandwidthBytesPerSecond == 0)
+        {
+            throw new ArgumentException("At least one I/O limit must be positive.", nameof(limits));
+        }
+
+        return limits;
     }
 
     private static uint ResolveCpuRate(double? cpuPercent, int selectedCoreCount, int totalLogicalProcessors)

@@ -23,4 +23,7 @@ public sealed record JobLimits
 
     /// <summary>Win32 priority class for the whole job. Zero leaves priority untouched.</summary>
     public uint PriorityClass { get; init; }
+
+    /// <summary>Optional disk I/O rate control.</summary>
+    public JobIoLimits? IoRateControl { get; init; }
 }

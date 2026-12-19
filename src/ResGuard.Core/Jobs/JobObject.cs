@@ -12,6 +12,7 @@ public sealed class JobObject : IDisposable
 {
     private readonly SafeJobHandle _handle;
     private bool _disposed;
+    private string? _ioRateVolume;
 
     private JobObject(SafeJobHandle handle) => _handle = handle;
 
@@ -102,6 +103,59 @@ public sealed class JobObject : IDisposable
             };
             SetInformation(JobObjectInfoType.CpuRateControlInformation, cpu);
         }
+
+        if (limits.IoRateControl is not null)
+        {
+            ApplyIoRateControl(limits.IoRateControl);
+        }
+    }
+
+    /// <summary>
+    /// Applies disk I/O rate control to the job. Windows requires an explicit
+    /// volume root; a null volume name fails with ERROR_INVALID_FUNCTION.
+    /// </summary>
+    public void ApplyIoRateControl(JobIoLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        ThrowIfDisposed();
+
+        if (!limits.Enabled)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(limits.VolumeName))
+        {
+            throw new ArgumentException(
+                "A volume root such as 'C:\\' is required for I/O rate control.",
+                nameof(limits));
+        }
+
+        if (limits.MaxIops <= 0 && limits.MaxBandwidthBytesPerSecond <= 0)
+        {
+            throw new ArgumentException("At least one I/O limit must be positive.", nameof(limits));
+        }
+
+        SetIoRate(
+            limits.VolumeName,
+            limits.MaxIops,
+            limits.MaxBandwidthBytesPerSecond,
+            limits.ReservationIops,
+            limits.BaseIoSize,
+            JobIoRateControlFlags.Enable);
+        _ioRateVolume = limits.VolumeName;
+    }
+
+    public void ClearIoRateControl()
+    {
+        ThrowIfDisposed();
+        if (_ioRateVolume is null)
+        {
+            return;
+        }
+
+        SetIoRate(_ioRateVolume, 0, 0, 0, 4096, flags: 0);
+        _ioRateVolume = null;
     }
 
     /// <summary>Process IDs currently assigned to the job.</summary>
@@ -166,6 +220,8 @@ public sealed class JobObject : IDisposable
 
         var cpu = new JOBOBJECT_CPU_RATE_CONTROL_INFORMATION { ControlFlags = 0, CpuRate = 0 };
         SetInformation(JobObjectInfoType.CpuRateControlInformation, cpu);
+
+        ClearIoRateControl();
     }
 
     public void AssignProcess(SafeProcessHandle process)
@@ -227,6 +283,39 @@ public sealed class JobObject : IDisposable
 
         _disposed = true;
         _handle.Dispose();
+    }
+
+    private void SetIoRate(
+        string volumeName,
+        long maxIops,
+        long maxBandwidth,
+        long reservationIops,
+        uint baseIoSize,
+        uint flags)
+    {
+        IntPtr volume = Marshal.StringToHGlobalUni(volumeName);
+        try
+        {
+            var info = new JOBOBJECT_IO_RATE_CONTROL_INFORMATION
+            {
+                MaxIops = maxIops,
+                MaxBandwidth = maxBandwidth,
+                ReservationIops = reservationIops,
+                VolumeName = volume,
+                BaseIoSize = baseIoSize,
+                ControlFlags = flags,
+            };
+
+            uint error = NativeMethods.SetIoRateControlInformationJobObject(_handle, ref info);
+            if (error != 0)
+            {
+                throw new Win32Exception((int)error, "SetIoRateControlInformationJobObject failed.");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(volume);
+        }
     }
 
     private void SetInformation<T>(JobObjectInfoType infoType, T value)

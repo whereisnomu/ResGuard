@@ -107,6 +107,15 @@ internal static class CalibrateCommand
                 $"  - {preset.Name}: {preset.CpuMatch ?? "generic"}, " +
                 $"range {min.ToString("0.#", CultureInfo.InvariantCulture)}..{max.ToString("0.#", CultureInfo.InvariantCulture)}, " +
                 $"quality {preset.DataQuality}");
+
+            if (catalog.EstimatedScore(preset) is double targetScore)
+            {
+                double cap = ThrottleCalculator.ComputePercent(
+                    result.Score, targetScore, Environment.ProcessorCount);
+                Console.WriteLine(
+                    $"      emulate: CPU cap {cap.ToString("0.##", CultureInfo.InvariantCulture)}% " +
+                    $"(target score {targetScore.ToString("0.#", CultureInfo.InvariantCulture)})");
+            }
         }
 
         return 0;

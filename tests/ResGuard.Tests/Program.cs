@@ -23,6 +23,8 @@ internal static class Program
                     return Hold(args);
                 case "hardware":
                     return PrintHardware();
+                case "io":
+                    return WriteIo(args);
             }
         }
 
@@ -143,6 +145,53 @@ internal static class Program
     {
         int seconds = ReadIntOption(args, "--seconds", 30);
         Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        return 0;
+    }
+
+    /// <summary>Disk writer used to verify I/O rate control.</summary>
+    private static int WriteIo(string[] args)
+    {
+        int megabytes = ReadIntOption(args, "--mb", 20);
+        int delaySeconds = ReadIntOption(args, "--delay", 0);
+        string? file = null;
+        for (int index = 0; index < args.Length - 1; index++)
+        {
+            if (args[index] == "--file")
+            {
+                file = args[index + 1];
+            }
+        }
+
+        if (file is null)
+        {
+            Console.Error.WriteLine("io: --file is required");
+            return 2;
+        }
+
+        byte[] block = new byte[1024 * 1024];
+        Random.Shared.NextBytes(block);
+        if (delaySeconds > 0)
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(delaySeconds));
+        }
+
+        using (var stream = new FileStream(
+            file,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            1 << 20,
+            FileOptions.WriteThrough))
+        {
+            for (int index = 0; index < megabytes; index++)
+            {
+                stream.Write(block, 0, block.Length);
+            }
+
+            stream.Flush(flushToDisk: true);
+        }
+
+        Console.WriteLine($"io: wrote {megabytes} MB to {file}");
         return 0;
     }
 

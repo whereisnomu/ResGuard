@@ -167,6 +167,7 @@ internal static class LaunchCommand
         ulong? ramMegabytes = parsed.RamMegabytes;
         ulong? processMemoryMegabytes = parsed.ProcessMemoryMegabytes;
         JobPriority? priority = parsed.Priority;
+        JobIoLimits? ioRateControl = null;
 
         if (preset is not null)
         {
@@ -253,6 +254,20 @@ internal static class LaunchCommand
             }
         }
 
+        ulong diskMbps = parsed.DiskMegabytesPerSecond ?? 0;
+        ulong diskIops = parsed.DiskIops ?? 0;
+        if (diskMbps > 0 || diskIops > 0)
+        {
+            string volume = Path.GetPathRoot(parsed.ExecutablePath!)
+                ?? throw new ArgumentException("Cannot determine the target volume.");
+            ioRateControl = new JobIoLimits
+            {
+                MaxBandwidthBytesPerSecond = diskMbps > 0 ? checked((long)(diskMbps * 1024 * 1024)) : 0,
+                MaxIops = diskIops > 0 ? checked((long)diskIops) : 0,
+                VolumeName = volume,
+            };
+        }
+
         if (parsed.Monitor)
         {
             cores = null;
@@ -260,6 +275,7 @@ internal static class LaunchCommand
             cpuPercent = null;
             ramMegabytes = null;
             processMemoryMegabytes = null;
+            ioRateControl = null;
         }
 
         if (cores is not null && coreCount is not null)
@@ -293,6 +309,7 @@ internal static class LaunchCommand
             CreateNewConsole = parsed.NewConsole,
             WorkingDirectory = parsed.WorkingDirectory,
             Priority = priority,
+            IoRateControl = ioRateControl,
         };
     }
 
@@ -330,6 +347,16 @@ internal static class LaunchCommand
         Console.WriteLine(plan.ProcessMemoryLimitBytes > 0
             ? $"Process RAM limit : {plan.ProcessMemoryLimitBytes / (1024.0 * 1024.0):0.#} MiB"
             : "Process RAM limit : none");
+        if (plan.IoRateControl is { } io)
+        {
+            string bandwidth = io.MaxBandwidthBytesPerSecond > 0
+                ? (io.MaxBandwidthBytesPerSecond / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture) + " MB/s"
+                : "no bandwidth cap";
+            string iops = io.MaxIops > 0
+                ? io.MaxIops.ToString(CultureInfo.InvariantCulture) + " IOPS"
+                : "no IOPS cap";
+            Console.WriteLine($"Disk limit        : {bandwidth}, {iops} on {io.VolumeName}");
+        }
         Console.WriteLine($"Kill on close     : {(plan.Limits.KillOnJobClose ? "yes" : "no")}");
         if (plan.Priority is JobPriority priority)
         {
