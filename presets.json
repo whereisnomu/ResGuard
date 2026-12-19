@@ -74,6 +74,39 @@
       "priority": "normal",
       "fpsLimit": 0,
       "hookEnabled": false
+    },
+    {
+      "name": "office",
+      "label": "Office",
+      "description": "Офисные приложения: ровно, с низким приоритетом",
+      "coreCount": 2,
+      "cpuPercent": 60,
+      "ramMegabytes": 2048,
+      "priority": "belowNormal",
+      "fpsLimit": 60,
+      "hookEnabled": false
+    },
+    {
+      "name": "browser",
+      "label": "Browser",
+      "description": "Браузер с большим числом вкладок",
+      "coreCount": 4,
+      "cpuPercent": 70,
+      "ramMegabytes": 4096,
+      "priority": "normal",
+      "fpsLimit": 60,
+      "hookEnabled": false
+    },
+    {
+      "name": "daw",
+      "label": "DAW / Audio",
+      "description": "FL Studio, Ableton и подобные: CPU важнее FPS",
+      "coreCount": 2,
+      "cpuPercent": 80,
+      "ramMegabytes": 4096,
+      "priority": "aboveNormal",
+      "fpsLimit": 0,
+      "hookEnabled": false
     }
   ],
   "presets": [

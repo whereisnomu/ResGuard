@@ -92,8 +92,10 @@ LRESULT CALLBACK OverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
                 fps, target, frameMs,
                 static_cast<unsigned long long>(vramUsed >> 20),
                 static_cast<unsigned long long>(vramBudget >> 20));
-        } else {
+        } else if (target > 0) {
             swprintf_s(g_text, L"ResGuard  FPS %.1f / %u\nframe %.1f ms", fps, target, frameMs);
+        } else {
+            swprintf_s(g_text, L"ResGuard  FPS %.1f (no cap)\nframe %.1f ms", fps, frameMs);
         }
 
         // The title is not visible, but it lets tests and diagnostics read the state.
