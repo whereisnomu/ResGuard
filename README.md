@@ -94,6 +94,22 @@ CLI:
 .\src\ResGuard.Cli\bin\Release\net8.0-windows\resguard.exe hardware --json
 ```
 
+## Упаковка
+
+```powershell
+# портативная self-contained сборка GUI + CLI в artifacts\publish
+.\scripts\publish.ps1
+
+# MSIX поверх портативной сборки (без подписи)
+.\scripts\package-msix.ps1
+
+# подпись сертификатом (нужен ваш PFX)
+.\scripts\package-msix.ps1 -PfxPath .\cert.pfx -PfxPassword "..."
+```
+
+MSIX без подписи не устанавливается: для установки нужен сертификат подписи кода
+(это отдельный шаг, сертификат предоставляет пользователь).
+
 ## CLI для агентов и программистов
 
 - `--json` — JSONL-записи `plan`/`result`, `--quiet` — только код выхода.
