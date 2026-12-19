@@ -255,7 +255,7 @@ internal static class GraphicsTests
             }
         });
 
-        runner.Run("graphics: Vulkan present hook installs on the loader", () =>
+        runner.Run("graphics: Vulkan hook installs on the loader (interception needs a layer)", () =>
         {
             string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
             string renderer = Path.Combine(AppContext.BaseDirectory, "ResGuard.HookTest.exe");

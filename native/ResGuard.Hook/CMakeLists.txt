@@ -57,6 +57,7 @@ target_compile_definitions(ResGuard.HookTest PRIVATE
     _UNICODE
 )
 target_link_libraries(ResGuard.HookTest PRIVATE d3d11 d3d9 dxgi opengl32 gdi32)
+target_include_directories(ResGuard.HookTest PRIVATE vendor/vulkan/include)
 
 if(MSVC)
     target_compile_options(ResGuard.HookTest PRIVATE /W4 /permissive- /EHsc)
