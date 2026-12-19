@@ -142,6 +142,27 @@
             <Setter Property="Foreground" Value="{DynamicResource InputForeground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
             <Setter Property="CaretBrush" Value="{DynamicResource InputForeground}" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.6" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="ComboBox">
@@ -246,7 +267,6 @@
                 <TextBlock Margin="0,2,0,0" Foreground="{DynamicResource SecondaryText}">
                     <Hyperlink NavigateUri="https://github.com/whereisnomu"
                                RequestNavigate="OnOpenAuthor">github.com/whereisnomu</Hyperlink>
-                    <Run Text=" · ограничения позволяют создавать что-то реально прикольное!" />
                 </TextBlock>
             </StackPanel>
 
