@@ -395,6 +395,15 @@
                                             </ScrollViewer>
                                         </Border>
 
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <TextBox x:Name="CoreFilterBox" Width="180" Height="26"
+                                                     ToolTip="Например: 0-3,8,10" />
+                                            <Button Content="Применить фильтр" Style="{StaticResource SecondaryButton}"
+                                                    Margin="6,0,0,0" Click="OnApplyCoreFilter" />
+                                            <Button Content="Инвертировать" Style="{StaticResource SecondaryButton}"
+                                                    Margin="6,0,0,0" Click="OnInvertCores" />
+                                        </StackPanel>
+
                                         <Grid Margin="0,12,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="120" />
@@ -465,6 +474,21 @@
                                             <CheckBox x:Name="OverlayCheck" Grid.Column="2" Margin="12,0,0,0"
                                                       VerticalAlignment="Center" Content="Оверлей статистики" />
                                         </Grid>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock VerticalAlignment="Center" Text="Фильтр GPU:" />
+                                            <ComboBox x:Name="GpuClassBox" Width="120" Height="26" Margin="8,0,0,0"
+                                                      SelectedIndex="0" SelectionChanged="OnGpuClassChanged">
+                                                <ComboBoxItem Content="Все" />
+                                                <ComboBoxItem Content="iGPU" />
+                                                <ComboBoxItem Content="dGPU" />
+                                            </ComboBox>
+                                            <TextBox x:Name="GpuFilterBox" Width="180" Height="26" Margin="8,0,0,0"
+                                                     ToolTip="Имя, PCI ID или версия драйвера"
+                                                     TextChanged="OnGpuFilterTextChanged" />
+                                        </StackPanel>
+                                        <ListBox x:Name="GpuAdapterList" Height="64" Margin="0,6,0,0"
+                                                 SelectionChanged="OnGpuAdapterSelected" />
 
                                         <CheckBox x:Name="KillOnCloseCheck" Margin="0,12,0,0"
                                                   Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />

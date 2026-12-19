@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _statsTimer;
     private string _presetPath = string.Empty;
     private List<ProcessChoice> _allProcessChoices = [];
+    private List<GpuAdapter> _gpuAdapters = [];
     private MemoryStatus? _memoryStatus;
     private PeArchitecture _targetArchitecture = PeArchitecture.Unknown;
     private SoftwareInfo? _detected;
@@ -348,6 +349,133 @@ public partial class MainWindow : Window
                 adapters.Select(adapter =>
                     $"{adapter.Name} [{adapter.Class}, {adapter.MemoryLabel}, {adapter.HardwareLabel}]")) + ".");
         }
+
+        _gpuAdapters = adapters.ToList();
+        RefreshGpuFilter();
+    }
+
+    private void OnGpuClassChanged(object sender, SelectionChangedEventArgs e) => RefreshGpuFilter();
+
+    private void OnGpuFilterTextChanged(object sender, TextChangedEventArgs e) => RefreshGpuFilter();
+
+    private void RefreshGpuFilter()
+    {
+        if (GpuAdapterList is null || GpuClassBox is null || GpuFilterBox is null)
+        {
+            return;
+        }
+
+        IEnumerable<GpuAdapter> query = _gpuAdapters;
+        query = GpuClassBox.SelectedIndex switch
+        {
+            1 => query.Where(adapter => adapter.Class == GpuAdapterClass.Integrated),
+            2 => query.Where(adapter => adapter.Class == GpuAdapterClass.Discrete),
+            _ => query,
+        };
+
+        string filter = GpuFilterBox.Text.Trim();
+        if (filter.Length > 0)
+        {
+            query = query.Where(adapter =>
+                adapter.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                adapter.HardwareLabel.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        GpuAdapterList.ItemsSource = query.Select(adapter => new GpuAdapterChoice(adapter)).ToList();
+    }
+
+    private void OnGpuAdapterSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (GpuAdapterList.SelectedItem is not GpuAdapterChoice choice)
+        {
+            return;
+        }
+
+        GpuAdapter adapter = choice.Adapter;
+        GpuPreferenceBox.SelectedIndex = adapter.Class switch
+        {
+            GpuAdapterClass.Integrated => (int)GpuPreference.Integrated,
+            GpuAdapterClass.Discrete => (int)GpuPreference.Discrete,
+            _ => (int)GpuPreference.SystemDefault,
+        };
+        Log($"Выбран GPU: {adapter.Name} -> предпочтение {GpuPreferenceBox.SelectedIndex switch { 1 => "iGPU", 2 => "dGPU", _ => "не менять" }}.");
+    }
+
+    private sealed record GpuAdapterChoice(GpuAdapter Adapter)
+    {
+        public override string ToString() =>
+            $"{Adapter.Name} [{Adapter.Class}, {Adapter.MemoryLabel}, {Adapter.HardwareLabel}]";
+    }
+
+    private void OnApplyCoreFilter(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            HashSet<int> selected = ParseCoreList(CoreFilterBox.Text, Environment.ProcessorCount);
+            foreach (CheckBox checkBox in _coreCheckBoxes)
+            {
+                checkBox.IsChecked = selected.Contains((int)checkBox.Tag);
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void OnInvertCores(object sender, RoutedEventArgs e)
+    {
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = checkBox.IsChecked != true;
+        }
+    }
+
+    private static HashSet<int> ParseCoreList(string text, int total)
+    {
+        var selected = new HashSet<int>();
+        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int dash = part.IndexOf('-');
+            if (dash > 0)
+            {
+                int start = ParseCoreIndex(part[..dash]);
+                int end = ParseCoreIndex(part[(dash + 1)..]);
+                if (start > end)
+                {
+                    throw new ArgumentException($"Неверный диапазон '{part}'.");
+                }
+
+                for (int core = start; core <= end; core++)
+                {
+                    selected.Add(core);
+                }
+            }
+            else
+            {
+                selected.Add(ParseCoreIndex(part));
+            }
+        }
+
+        if (selected.Count == 0)
+        {
+            throw new ArgumentException("Фильтр ядер пуст.");
+        }
+
+        int invalid = selected.FirstOrDefault(core => core < 0 || core >= total, int.MinValue);
+        if (invalid != int.MinValue)
+        {
+            throw new ArgumentException($"Ядро {invalid} вне диапазона 0..{total - 1}.");
+        }
+
+        return selected;
+    }
+
+    private static int ParseCoreIndex(string text)
+    {
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            ? value
+            : throw new ArgumentException($"'{text}' не является числом.");
     }
 
     private static string DescribeAdapters(IReadOnlyList<GpuAdapter> adapters, GpuAdapterClass adapterClass)
