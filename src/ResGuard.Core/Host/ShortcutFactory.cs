@@ -58,6 +58,39 @@ public static class ShortcutFactory
         }
     }
 
+    /// <summary>Reads the target path and arguments from an existing .lnk file.</summary>
+    public static (string TargetPath, string Arguments) Resolve(string shortcutPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shortcutPath);
+        string fullPath = Path.GetFullPath(shortcutPath);
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"Shortcut was not found: {fullPath}", fullPath);
+        }
+
+        object? linkObject = null;
+        try
+        {
+            linkObject = new ShellLink();
+            ((IPersistFile)linkObject).Load(fullPath, 0);
+            var link = (IShellLinkW)linkObject;
+
+            var target = new StringBuilder(1024);
+            link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            var arguments = new StringBuilder(1024);
+            link.GetArguments(arguments, arguments.Capacity);
+
+            return (target.ToString(), arguments.ToString());
+        }
+        finally
+        {
+            if (linkObject is not null && Marshal.IsComObject(linkObject))
+            {
+                Marshal.FinalReleaseComObject(linkObject);
+            }
+        }
+    }
+
     [ComImport]
     [Guid("00021401-0000-0000-C000-000000000046")]
     private sealed class ShellLink

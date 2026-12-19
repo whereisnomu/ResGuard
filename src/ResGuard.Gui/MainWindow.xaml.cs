@@ -823,22 +823,58 @@ public partial class MainWindow : Window
 
     private void OnDrop(object sender, DragEventArgs e)
     {
+        e.Handled = true;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files)
         {
             return;
         }
 
-        string? executable = files.FirstOrDefault(
-            file => file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        string? executable = files
+            .Select(TryResolveExecutable)
+            .FirstOrDefault(path => path is not null);
         if (executable is null)
         {
-            Log("Нужен файл .exe.");
+            Log("Нужен .exe (или ярлык .lnk на него).");
             return;
         }
 
         TargetBox.Text = executable;
         Log($"Перетащено: {executable}");
         DetectTarget(executable);
+    }
+
+    private string? TryResolveExecutable(string path)
+    {
+        if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return path;
+        }
+
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            (string target, _) = ShortcutFactory.Resolve(path);
+            if (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return target;
+            }
+
+            Log($"Ярлык ведёт не на .exe: {target}");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            ArgumentException or
+            System.Runtime.InteropServices.COMException or
+            InvalidOperationException)
+        {
+            Log($"Не удалось прочитать ярлык {Path.GetFileName(path)}: {ex.Message}");
+        }
+
+        return null;
     }
 
     private void OnStart(object sender, RoutedEventArgs e)
@@ -1013,6 +1049,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string? SafeWindowTitle(Process process)
+    {
+        try
+        {
+            return process.MainWindowTitle;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+    }
+
     private void RefreshProcesses()
     {
         int? selected = (ProcessBox.SelectedItem as ProcessChoice)?.ProcessId;
@@ -1028,7 +1080,7 @@ public partial class MainWindow : Window
                         continue;
                     }
 
-                    choices.Add(new ProcessChoice(process.Id, process.ProcessName));
+                    choices.Add(new ProcessChoice(process.Id, process.ProcessName, SafeWindowTitle(process)));
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
@@ -1063,7 +1115,8 @@ public partial class MainWindow : Window
         List<ProcessChoice> filtered = filter.Length == 0
             ? _allProcessChoices
             : _allProcessChoices
-                .Where(choice => choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                .Where(choice => choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                    (choice.Title?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
                 .ToList();
 
         ProcessBox.ItemsSource = filtered;
@@ -1073,7 +1126,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private sealed record ProcessChoice(int ProcessId, string Name)
+    private sealed record ProcessChoice(int ProcessId, string Name, string? Title)
     {
         public override string ToString() => $"{Name} ({ProcessId})";
     }

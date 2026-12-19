@@ -16,6 +16,8 @@ internal static class ShortcutTests
                 string targetPath = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
                 Exception? failure = null;
+                string? resolvedTarget = null;
+                string? resolvedArguments = null;
                 var thread = new Thread(() =>
                 {
                     try
@@ -26,6 +28,9 @@ internal static class ShortcutTests
                             arguments: "/d /c exit 7",
                             workingDirectory: directory,
                             description: "ResGuard test shortcut");
+                        (string target, string arguments) = ShortcutFactory.Resolve(linkPath);
+                        resolvedTarget = target;
+                        resolvedArguments = arguments;
                     }
                     catch (Exception ex)
                     {
@@ -43,6 +48,10 @@ internal static class ShortcutTests
 
                 Assert.True(File.Exists(linkPath), "Shortcut file was not created.");
                 Assert.True(new FileInfo(linkPath).Length > 0, "Shortcut file is empty.");
+                Assert.True(
+                    string.Equals(targetPath, resolvedTarget, StringComparison.OrdinalIgnoreCase),
+                    $"Resolved target path: {resolvedTarget}");
+                Assert.Equal("/d /c exit 7", resolvedArguments, "Resolved arguments.");
             }
             finally
             {

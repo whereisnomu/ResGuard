@@ -39,7 +39,7 @@ public static class SoftwareDetector
     private static readonly HashSet<string> Media = new(StringComparer.OrdinalIgnoreCase)
     {
         "VLC", "MPV", "OBS64", "POTPLAYER64", "SPOTIFY", "AUDACITY", "RESOLVE",
-        "PREMIERE", "PHOTOSHOP", "GIMP", "BLENDER", "HANDBRAKE",
+        "PREMIERE", "PHOTOSHOP", "GIMP", "BLENDER", "HANDBRAKE", "FL64", "FL", "FLSTUDIO",
     };
 
     private static readonly HashSet<string> Communication = new(StringComparer.OrdinalIgnoreCase)
@@ -137,7 +137,7 @@ public static class SoftwareDetector
             if (ContainsAny(haystack, "BROWSER", "MOZILLA", "CHROME", "EDGE")) return SoftwareCategory.Browser;
             if (ContainsAny(haystack, "JETBRAINS", "VISUAL STUDIO", "PYTHON", "GIT")) return SoftwareCategory.Development;
             if (ContainsAny(haystack, "UNITY", "UNREAL", "GAME", "VALVE", "BLIZZARD")) return SoftwareCategory.Game;
-            if (ContainsAny(haystack, "ADOBE", "MEDIA", "PLAYER", "AUDIO", "VIDEO")) return SoftwareCategory.Media;
+            if (ContainsAny(haystack, "ADOBE", "MEDIA", "PLAYER", "AUDIO", "VIDEO", "IMAGE-LINE", "FL STUDIO")) return SoftwareCategory.Media;
             if (ContainsAny(haystack, "ZOOM", "DISCORD", "TELEGRAM", "SLACK")) return SoftwareCategory.Communication;
             if (ContainsAny(haystack, "MICROSOFT WINDOWS", "SYSTEM")) return SoftwareCategory.System;
         }

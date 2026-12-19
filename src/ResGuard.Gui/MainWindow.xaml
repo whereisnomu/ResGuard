@@ -6,8 +6,8 @@
         Background="{DynamicResource AppBackground}"
         Foreground="{DynamicResource PrimaryText}"
         AllowDrop="True"
-        DragOver="OnDragOver"
-        Drop="OnDrop"
+        PreviewDragOver="OnDragOver"
+        PreviewDrop="OnDrop"
         Closing="OnWindowClosing"
         PreviewKeyDown="OnWindowKeyDown"
         FontSize="13">

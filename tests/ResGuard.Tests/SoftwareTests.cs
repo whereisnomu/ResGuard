@@ -23,6 +23,12 @@ internal static class SoftwareTests
             Assert.Equal(SoftwareCategory.Game, SoftwareDetector.Categorize("anything", null, null, null, true));
         });
 
+        runner.Run("software: FL Studio is a media application", () =>
+        {
+            Assert.Equal(SoftwareCategory.Media, SoftwareDetector.Categorize("FL64", null, null, null, false));
+            Assert.Equal(SoftwareCategory.Media, SoftwareDetector.Categorize("app", "FL Studio", "Image-Line", null, false));
+        });
+
         runner.Run("software: metadata heuristics fill gaps", () =>
         {
             Assert.Equal(
