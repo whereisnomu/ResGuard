@@ -57,6 +57,11 @@ internal static class GraphicsTests
             Assert.Equal(200u, channel.OverlayOpacity);
             Assert.Equal(2u, channel.OverlayCorner);
             Assert.Equal(200u, (channel.Read().Diagnostics >> 8) & 0xFF);
+
+            uint packed = OverlayStyle.Pack(0x7u, 180, 3);
+            Assert.Equal(0x7u, packed & OverlayStyle.DiagnosticsMask, "Diagnostics must survive packing.");
+            Assert.Equal(180u, OverlayStyle.Opacity(packed));
+            Assert.Equal(3u, OverlayStyle.Corner(packed));
         });
 
         runner.Run("graphics: GPU preference is written, read and restored", () =>

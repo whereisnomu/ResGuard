@@ -9,8 +9,6 @@ public sealed class HookChannel : IDisposable
     private static readonly int FlagsOffset = (int)Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.Flags));
     private static readonly int TargetFpsOffset = (int)Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.TargetFps));
     private static readonly int ReservedOffset = (int)Marshal.OffsetOf<HookSharedStateNative>(nameof(HookSharedStateNative.Reserved));
-    private const uint OpacityMask = 0xFFu << (int)HookProtocol.OverlayOpacityShift;
-    private const uint CornerMask = 0x3u << (int)HookProtocol.OverlayCornerShift;
 
     private readonly MemoryMappedFile _mapping;
     private readonly MemoryMappedViewAccessor _view;
@@ -112,15 +110,19 @@ public sealed class HookChannel : IDisposable
     /// <summary>0..255; 0 means the overlay uses its default opacity.</summary>
     public uint OverlayOpacity
     {
-        get => (ReadUInt32(ReservedOffset) & OpacityMask) >> (int)HookProtocol.OverlayOpacityShift;
-        set => WriteReservedBits(OpacityMask, (value & 0xFF) << (int)HookProtocol.OverlayOpacityShift);
+        get => OverlayStyle.Opacity(ReadUInt32(ReservedOffset));
+        set => WriteUInt32(
+            ReservedOffset,
+            OverlayStyle.Pack(ReadUInt32(ReservedOffset), value, OverlayCorner));
     }
 
     /// <summary>0 = top-right, 1 = top-left, 2 = bottom-right, 3 = bottom-left.</summary>
     public uint OverlayCorner
     {
-        get => (ReadUInt32(ReservedOffset) & CornerMask) >> (int)HookProtocol.OverlayCornerShift;
-        set => WriteReservedBits(CornerMask, (value & 0x3) << (int)HookProtocol.OverlayCornerShift);
+        get => OverlayStyle.Corner(ReadUInt32(ReservedOffset));
+        set => WriteUInt32(
+            ReservedOffset,
+            OverlayStyle.Pack(ReadUInt32(ReservedOffset), OverlayOpacity, value));
     }
 
     public void Dispose()
@@ -152,12 +154,5 @@ public sealed class HookChannel : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _view.ReadUInt32(offset);
-    }
-
-    private void WriteReservedBits(uint mask, uint value)
-    {
-        uint current = ReadUInt32(ReservedOffset);
-        uint updated = (current & ~mask) | (value & mask);
-        WriteUInt32(ReservedOffset, updated);
     }
 }
