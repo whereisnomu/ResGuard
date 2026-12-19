@@ -17,6 +17,7 @@ internal static class CliApplication
             "help" or "-h" or "--help" => PrintHelpAndReturn(),
             "version" or "--version" => PrintVersionAndReturn(),
             "calibrate" => CalibrateCommand.Run(args[1..]),
+            "hardware" => HardwareCommand.Run(args[1..]),
             "presets" => PresetsCommand.Run(args[1..]),
             "attach" => AttachCommand.Run(args[1..]),
             "launch" => LaunchCommand.Run(args[1..]),
@@ -33,7 +34,8 @@ internal static class CliApplication
         Console.WriteLine("  resguard attach <pid> [options]");
         Console.WriteLine("  resguard <exe> [options] [-- <target arguments>]");
         Console.WriteLine("  resguard calibrate [--preset-file <path>]");
-        Console.WriteLine("  resguard presets list|show <name> [--preset-file <path>]");
+        Console.WriteLine("  resguard hardware [--json]");
+        Console.WriteLine("  resguard presets list|show <name>|match <cpu> [--preset-file <path>]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --cores <list>        Explicit logical CPUs, e.g. 0,2,4 or 0-3");
@@ -50,6 +52,7 @@ internal static class CliApplication
         Console.WriteLine("  --stats-interval <s>  Print live job statistics every s seconds");
         Console.WriteLine("  --dry-run             Validate and print the plan without starting");
         Console.WriteLine("  --json                Machine-readable plan/result lines (JSONL)");
+        Console.WriteLine("  --quiet               No human-readable output, exit code only");
         Console.WriteLine("  --working-dir <path>  Target working directory");
         Console.WriteLine("  --preset-file <path>  JSON preset catalog (default: presets.json)");
         Console.WriteLine("  --preset <name>       Apply a named preset; explicit options override it");

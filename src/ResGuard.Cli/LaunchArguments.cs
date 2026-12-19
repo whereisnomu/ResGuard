@@ -32,6 +32,8 @@ internal sealed class LaunchArguments
 
     public bool Json { get; private set; }
 
+    public bool Quiet { get; private set; }
+
     public int? TimeoutSeconds { get; private set; }
 
     public ulong? ProcessMemoryMegabytes { get; private set; }
@@ -126,6 +128,9 @@ internal sealed class LaunchArguments
                     break;
                 case "--json":
                     parsed.Json = true;
+                    break;
+                case "--quiet":
+                    parsed.Quiet = true;
                     break;
                 case "--timeout":
                     parsed.TimeoutSeconds = ParseInt(Value(), name);

@@ -66,11 +66,11 @@ internal static class CommandLineTests
         {
             LaunchArguments parsed = LaunchArguments.Parse(
             [
-                @"C:\x.exe", "--dry-run", "--monitor", "--json",
+                @"C:\x.exe", "--dry-run", "--monitor", "--json", "--quiet",
                 "--timeout", "30", "--process-memory-mb", "768", "--stats-interval", "2",
             ]);
 
-            Assert.True(parsed.DryRun && parsed.Monitor && parsed.Json, "Boolean flags should be set.");
+            Assert.True(parsed.DryRun && parsed.Monitor && parsed.Json && parsed.Quiet, "Boolean flags should be set.");
             Assert.Equal(30, parsed.TimeoutSeconds!.Value);
             Assert.Equal(768UL, parsed.ProcessMemoryMegabytes!.Value);
             Assert.Equal(2, parsed.StatsIntervalSeconds!.Value);

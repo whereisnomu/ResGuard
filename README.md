@@ -11,6 +11,10 @@ Windows resource governor for CPU, RAM and (later) GPU limits.
 
 ResGuard governs exactly **one application process tree** per session. It does not throttle the whole system: the target is chosen explicitly (launched or attached), and only that tree receives the Job Object limits.
 
+The GUI is organized as cards (application, launch/attach tabs, session, log),
+with CPU/RAM sliders in front and everything else under "Дополнительно".
+For automation, see [docs/CLI.md](docs/CLI.md) and [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md).
+
 ## Stack choice
 
 The core and CLI are **C# on .NET 8**, not C++20:

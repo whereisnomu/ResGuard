@@ -695,7 +695,7 @@ public partial class MainWindow : Window
         LaunchSession? session = _session;
         if (session is null || session.IsStopped)
         {
-            StatsText.Text = string.Empty;
+            StatsText.Text = "Нет активной сессии.";
             _lastStatsSample = default;
             return;
         }

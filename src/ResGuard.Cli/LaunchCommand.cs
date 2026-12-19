@@ -30,7 +30,8 @@ internal static class LaunchCommand
         LaunchPlan plan = LaunchPlan.Create(options);
         SoftwareInfo software = SoftwareDetector.Detect(plan.Options.ExecutablePath);
 
-        if (!parsed.Json)
+        bool human = !parsed.Json && !parsed.Quiet;
+        if (human)
         {
             Console.WriteLine($"Detected          : {software.Summary}");
             PrintPlan(plan);
@@ -42,7 +43,7 @@ internal static class LaunchCommand
             {
                 PrintPlanJson(plan, software);
             }
-            else
+            else if (human)
             {
                 Console.WriteLine("Dry run: target was not started.");
             }
@@ -56,7 +57,7 @@ internal static class LaunchCommand
         }
 
         using LaunchResult result = ProcessLauncher.Start(plan);
-        if (!parsed.Json)
+        if (human)
         {
             Console.WriteLine($"Started target as PID {result.ProcessId}.");
         }
@@ -66,7 +67,7 @@ internal static class LaunchCommand
             plan.Limits.KillOnJobClose,
             parsed.TimeoutSeconds,
             parsed.StatsIntervalSeconds,
-            parsed.Json);
+            quiet: !human);
 
         if (parsed.Json)
         {

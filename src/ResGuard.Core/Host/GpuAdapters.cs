@@ -30,7 +30,7 @@ public sealed record GpuAdapter(
             string pci = VendorId is uint vendor && DeviceId is uint device
                 ? $"{vendor:X4}:{device:X4}"
                 : "?";
-            return DriverVersion is null ? pci : $"{pci} · driver {DriverVersion}";
+            return DriverVersion is null ? pci : $"{pci} | driver {DriverVersion}";
         }
     }
 }
