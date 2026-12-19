@@ -1145,11 +1145,13 @@ public partial class MainWindow : Window
 
         string filter = ProcessFilterBox.Text.Trim();
         int? selected = (ProcessBox.SelectedItem as ProcessChoice)?.ProcessId;
-        List<ProcessChoice> filtered = filter.Length == 0
+        string[] tokens = filter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        List<ProcessChoice> filtered = tokens.Length == 0
             ? _allProcessChoices
             : _allProcessChoices
-                .Where(choice => choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                    (choice.Title?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
+                .Where(choice => tokens.All(token =>
+                    choice.Name.Contains(token, StringComparison.OrdinalIgnoreCase) ||
+                    (choice.Title?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false)))
                 .ToList();
 
         ProcessBox.ItemsSource = filtered;

@@ -174,6 +174,10 @@ internal static class PresetTests
             Assert.True(
                 catalog.FilterPresets("definitely-no-such-gpu", null, null).Count == 0,
                 "An unknown search must return nothing.");
+
+            IReadOnlyList<ResourcePreset> yearMatch = catalog.FilterPresets("2014", null, null);
+            Assert.True(yearMatch.Count >= 1, "Searching a year should match presets.");
+            Assert.True(yearMatch.All(preset => preset.Year == 2014), "Year search must match the year exactly.");
         });
 
         runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>

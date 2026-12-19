@@ -41,7 +41,8 @@ public sealed record PresetCatalog
                 Contains(preset.Name, text) ||
                 Contains(preset.CpuMatch, text) ||
                 Contains(preset.Gpu, text) ||
-                Contains(preset.Description, text));
+                Contains(preset.Description, text) ||
+                Contains(preset.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture), text));
         }
 
         return query
