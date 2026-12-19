@@ -30,6 +30,23 @@ set_target_properties(ResGuard.Hook PROPERTIES
     PREFIX ""
 )
 
+add_library(ResGuard.Bench SHARED src/bench/gpu_benchmark.cpp)
+target_compile_definitions(ResGuard.Bench PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    _WIN32_WINNT=0x0A00
+    UNICODE
+    _UNICODE
+)
+target_link_libraries(ResGuard.Bench PRIVATE d3d11 dxgi)
+if(MSVC)
+    target_compile_options(ResGuard.Bench PRIVATE /W4 /permissive- /EHsc)
+endif()
+set_target_properties(ResGuard.Bench PROPERTIES
+    OUTPUT_NAME "ResGuard.Bench"
+    PREFIX ""
+)
+
 add_executable(ResGuard.HookTest tests/hook_test.cpp)
 target_compile_definitions(ResGuard.HookTest PRIVATE
     WIN32_LEAN_AND_MEAN

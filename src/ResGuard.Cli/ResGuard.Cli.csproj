@@ -7,4 +7,12 @@
   <ItemGroup>
     <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />
   </ItemGroup>
+  <Target Name="CopyNativeArtifacts" AfterTargets="Build">
+    <ItemGroup>
+      <NativeArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Bench.dll"
+                      Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Bench.dll')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NativeArtifact)" DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" Condition="'@(NativeArtifact)' != ''" />
+  </Target>
 </Project>

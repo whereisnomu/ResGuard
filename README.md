@@ -209,7 +209,9 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --preset 
 `CpuCalibrator` measures single-thread integer and floating-point throughput, then
 parallel integer throughput with one thread per logical CPU. The relative score is
 `sqrt(integer Mops * floating Mops)`; parallel scaling is
-`parallel throughput / (single-thread throughput * logical CPUs)`.
+`parallel throughput / (single-thread throughput * logical CPUs)`. When
+`ResGuard.Bench.dll` is present, the calibrator also reports D3D11
+device-to-device copy bandwidth for the default adapter.
 
 `presets.json` is a hardware database, not a table of magic limits:
 

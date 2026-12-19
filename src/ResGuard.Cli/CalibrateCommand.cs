@@ -40,6 +40,14 @@ internal static class CalibrateCommand
         Console.WriteLine($"Elapsed           : {result.Elapsed.TotalMilliseconds:0} ms");
         Console.WriteLine($"Architecture      : {result.Architecture}");
 
+        GpuBenchmarkResult? gpu = GpuBenchmark.TryMeasure();
+        Console.WriteLine(gpu is null
+            ? "GPU copy bandwidth: unavailable (ResGuard.Bench.dll or D3D11 device missing)"
+            : $"GPU copy bandwidth: {gpu.CopyBandwidthGigabytesPerSecond.ToString("0.0", CultureInfo.InvariantCulture)} GB/s " +
+              $"(PCI {gpu.VendorId.ToString("X4", CultureInfo.InvariantCulture)}:{gpu.DeviceId.ToString("X4", CultureInfo.InvariantCulture)}, " +
+              $"VRAM {gpu.DedicatedVideoMemoryGigabytes.ToString("0.##", CultureInfo.InvariantCulture)} GB, " +
+              $"{gpu.Elapsed.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture)} ms)");
+
         string? cpuName = SystemInfo.GetProcessorName();
         ulong ramMegabytes = SystemInfo.GetTotalRamMegabytes();
         Console.WriteLine($"CPU               : {cpuName ?? "(unknown)"}");

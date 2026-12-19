@@ -1,3 +1,4 @@
+using ResGuard.Core.Calibration;
 using ResGuard.Core.Host;
 
 namespace ResGuard.Tests;
@@ -108,6 +109,21 @@ internal static class HardwareTests
 
             Assert.True(GpuAdapters.ParsePciId("not a pci id") is null, "Invalid IDs must return null.");
             Assert.True(GpuAdapters.ParsePciId(null) is null, "Null must return null.");
+        });
+
+        runner.Run("hardware: GPU copy bandwidth is measured natively", () =>
+        {
+            if (GpuBenchmark.FindLibrary() is null)
+            {
+                Console.WriteLine("      (skipped: ResGuard.Bench.dll is not present)");
+                return;
+            }
+
+            GpuBenchmarkResult? result = GpuBenchmark.TryMeasure();
+            Assert.True(result is not null, "The native GPU benchmark should return a result on a D3D11 machine.");
+            Assert.True(result!.CopyBandwidthGigabytesPerSecond > 0, "Bandwidth must be positive.");
+            Assert.True(result.Elapsed > TimeSpan.Zero, "Elapsed time must be positive.");
+            Console.WriteLine($"      GPU copy bandwidth: {result.CopyBandwidthGigabytesPerSecond:0.0} GB/s");
         });
     }
 }
