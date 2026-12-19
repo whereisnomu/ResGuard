@@ -719,20 +719,7 @@ public partial class MainWindow : Window
 
         ulong mbps = mbpsText.Length == 0 ? 0 : ParseULong(mbpsText, "МБ/с");
         ulong iops = iopsText.Length == 0 ? 0 : ParseULong(iopsText, "IOPS");
-        if (mbps == 0 && iops == 0)
-        {
-            return null;
-        }
-
-        string volume = Path.GetPathRoot(Path.GetFullPath(executablePath))
-            ?? throw new ArgumentException("Не удалось определить том цели.");
-
-        return new JobIoLimits
-        {
-            MaxBandwidthBytesPerSecond = mbps > 0 ? checked((long)(mbps * 1024 * 1024)) : 0,
-            MaxIops = iops > 0 ? checked((long)iops) : 0,
-            VolumeName = volume,
-        };
+        return DiskLimit.Create(executablePath, mbps, iops);
     }
 
     private string GetTargetPath()
@@ -1418,15 +1405,19 @@ public partial class MainWindow : Window
                         if (running.VramLimitMegabytes is ulong vramLimit)
                         {
                             vram = $" · VRAM {hookStats.VramUsedMegabytes:0}/{vramLimit} MB";
-                            if (hookStats.VramUsedMegabytes > vramLimit && !running.VramThrottled)
+                            VramBudgetAction action = VramBudget.Evaluate(
+                                (ulong)hookStats.VramUsedMegabytes,
+                                vramLimit,
+                                running.VramThrottled);
+
+                            if (action == VramBudgetAction.Reduce)
                             {
                                 running.SavedTargetFps = running.HookChannel.TargetFps;
-                                uint current = running.HookChannel.TargetFps;
-                                running.HookChannel.TargetFps = current == 0 ? 0 : Math.Max(10u, current / 2);
+                                running.HookChannel.TargetFps = VramBudget.Reduce(running.HookChannel.TargetFps);
                                 running.VramThrottled = true;
                                 Log($"VRAM {hookStats.VramUsedMegabytes:0} > {vramLimit} МБ: FPS снижен до {running.HookChannel.TargetFps}.");
                             }
-                            else if (hookStats.VramUsedMegabytes <= vramLimit && running.VramThrottled)
+                            else if (action == VramBudgetAction.Restore)
                             {
                                 running.HookChannel.TargetFps = running.SavedTargetFps ?? running.HookChannel.TargetFps;
                                 running.VramThrottled = false;
