@@ -1285,6 +1285,12 @@ public partial class MainWindow : Window
                 running.LastCpu = cpu;
                 running.LastSample = now;
 
+                running.CpuHistory.Add(Math.Clamp(cpuPercent, 0, 100) * 0.4);
+                while (running.CpuHistory.Count > 40)
+                {
+                    running.CpuHistory.RemoveAt(0);
+                }
+
                 JobSnapshot snapshot = running.Session.Snapshot();
 
                 ulong jobMemory = 0;
@@ -1962,6 +1968,9 @@ public partial class MainWindow : Window
         public bool GpuApplied { get; set; }
 
         public bool RamWarningRaised { get; set; }
+
+        /// <summary>Recent CPU load samples (bar heights) for the session sparkline.</summary>
+        public ObservableCollection<double> CpuHistory { get; } = [];
 
         public TimeSpan LastCpu { get; set; }
 

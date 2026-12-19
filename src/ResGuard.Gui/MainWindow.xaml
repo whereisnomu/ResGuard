@@ -592,6 +592,20 @@
                                         <StackPanel>
                                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding Stats}" Foreground="{DynamicResource SecondaryText}" FontSize="12" />
+                                            <ItemsControl ItemsSource="{Binding CpuHistory}" Height="20" Margin="0,4,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Rectangle Width="3" Height="{Binding}"
+                                                                   Fill="{DynamicResource Accent}"
+                                                                   Margin="1,0,0,0" VerticalAlignment="Bottom" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                             <TextBlock Text="{Binding Status}" Foreground="{DynamicResource SecondaryText}" FontSize="11" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Content="Остановить" Style="{StaticResource SecondaryButton}"
