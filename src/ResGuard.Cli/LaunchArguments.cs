@@ -24,6 +24,8 @@ internal sealed class LaunchArguments
 
     public JobPriority? Priority { get; private set; }
 
+    public bool Auto { get; private set; }
+
     public string? WorkingDirectory { get; private set; }
 
     public string? PresetFile { get; private set; }
@@ -100,6 +102,9 @@ internal sealed class LaunchArguments
                     break;
                 case "--priority":
                     parsed.Priority = JobPriorityMap.Parse(Value());
+                    break;
+                case "--auto":
+                    parsed.Auto = true;
                     break;
                 case "--working-dir":
                     parsed.WorkingDirectory = Value();

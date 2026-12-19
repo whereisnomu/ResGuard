@@ -112,7 +112,37 @@ public static class ProfileStore
             throw new InvalidDataException("Profile executable path must not be empty.");
         }
 
-        int selectedCores = profile.CoreCount ?? logicalProcessors;
+        int selectedCores;
+        if (profile.Cores is { Count: > 0 } cores)
+        {
+            foreach (int core in cores)
+            {
+                if (core < 0 || core >= logicalProcessors)
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile.ExecutablePath}': core index {core} is outside 0..{logicalProcessors - 1}.");
+                }
+            }
+
+            if (cores.Distinct().Count() != cores.Count)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile.ExecutablePath}': duplicate core indices.");
+            }
+
+            if (profile.CoreCount is int count && count != cores.Count)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile.ExecutablePath}': CoreCount does not match Cores.");
+            }
+
+            selectedCores = cores.Count;
+        }
+        else
+        {
+            selectedCores = profile.CoreCount ?? logicalProcessors;
+        }
+
         if (selectedCores < 1 || selectedCores > logicalProcessors)
         {
             throw new InvalidDataException(

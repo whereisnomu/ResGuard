@@ -41,6 +41,18 @@
 
                 <TextBlock x:Name="DetectionText" Margin="0,0,0,8" Foreground="#444" TextWrapping="Wrap"
                            Text="ПО не выбрано." />
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" Text="Категория:" />
+                    <ComboBox x:Name="CategoryBox" Grid.Column="1" Width="170" Height="26" Margin="8,0,0,0"
+                              SelectionChanged="OnCategoryChanged" />
+                    <TextBlock Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="#666"
+                               Text="Ручной выбор применяет рекомендованные настройки" />
+                </Grid>
 
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
@@ -66,6 +78,7 @@
                             <ColumnDefinition Width="140" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -114,6 +127,10 @@
                         <CheckBox x:Name="KillOnCloseCheck" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"
                                   Margin="0,8,0,0"
                                   Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />
+
+                        <CheckBox x:Name="MonitorOnlyCheck" Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3"
+                                  Margin="0,8,0,0"
+                                  Content="Только мониторинг (без лимитов CPU/RAM/affinity)" />
                     </Grid>
                 </GroupBox>
 

@@ -47,6 +47,23 @@ internal sealed class LaunchSession : IDisposable
 
     public bool IsStopped => _stopped;
 
+    public int? WatchdogProcessId => _watchdog?.Id;
+
+    public bool IsWatchdogRunning
+    {
+        get
+        {
+            try
+            {
+                return _watchdog is { HasExited: false };
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+    }
+
     public bool HasExited => _result.HasExited;
 
     public int ExitCode => _result.ExitCode;

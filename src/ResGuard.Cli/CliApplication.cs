@@ -42,6 +42,7 @@ internal static class CliApplication
         Console.WriteLine("  --kill-on-close       Terminate the governed tree when the launcher closes");
         Console.WriteLine("  --new-console         Start the target in a new console window");
         Console.WriteLine("  --priority <level>    Job priority: idle, below-normal, normal, above-normal, high");
+        Console.WriteLine("  --auto                Apply software-category defaults when no limit is given");
         Console.WriteLine("  --working-dir <path>  Target working directory");
         Console.WriteLine("  --preset-file <path>  JSON preset catalog (default: presets.json)");
         Console.WriteLine("  --preset <name>       Apply a named preset; explicit options override it");

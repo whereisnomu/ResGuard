@@ -1,5 +1,6 @@
 using ResGuard.Core.Graphics;
 using ResGuard.Core.Jobs;
+using ResGuard.Core.Software;
 
 namespace ResGuard.Core.Profiles;
 
@@ -10,13 +11,21 @@ public sealed record AppProfile
 
     public int? CoreCount { get; init; }
 
+    /// <summary>Exact logical CPUs; takes precedence over <see cref="CoreCount"/>.</summary>
+    public List<int>? Cores { get; init; }
+
     public double? CpuPercent { get; init; }
 
     public ulong? RamMegabytes { get; init; }
 
     public bool KillOnJobClose { get; init; }
 
+    /// <summary>Launch without CPU/RAM/affinity limits, keeping hook and overlay available.</summary>
+    public bool MonitorOnly { get; init; }
+
     public JobPriority Priority { get; init; } = JobPriority.Normal;
+
+    public SoftwareCategory Category { get; init; } = SoftwareCategory.Unknown;
 
     public bool HookEnabled { get; init; }
 

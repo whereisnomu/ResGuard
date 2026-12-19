@@ -66,5 +66,14 @@ internal static class ProfileTests
             Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(
                 new AppProfile { ExecutablePath = @"C:\x.exe", CoreCount = 99 }, 8));
         });
+
+        runner.Run("profiles: exact core list is validated", () =>
+        {
+            var profile = new AppProfile { ExecutablePath = @"C:\x.exe", Cores = [0, 2], CoreCount = 2 };
+            ProfileStore.Validate(profile, 4);
+            Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(profile with { Cores = [0, 4] }, 4));
+            Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(profile with { CoreCount = 3 }, 4));
+            Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(profile with { Cores = [1, 1], CoreCount = 2 }, 4));
+        });
     }
 }

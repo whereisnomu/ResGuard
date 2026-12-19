@@ -32,6 +32,14 @@ internal static class CommandLineTests
             Assert.Equal(12.5, parsed.CpuPercent!.Value);
         });
 
+        runner.Run("cli: parses --auto and priority", () =>
+        {
+            LaunchArguments parsed = LaunchArguments.Parse(
+                [@"C:\x.exe", "--auto", "--priority", "below-normal"]);
+            Assert.True(parsed.Auto, "--auto should be set.");
+            Assert.Equal(ResGuard.Core.Jobs.JobPriority.BelowNormal, parsed.Priority!.Value);
+        });
+
         runner.Run("cli: rejects unknown options", () =>
         {
             Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--bogus"]));

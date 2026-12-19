@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private OverlayWindow? _overlay;
     private RegistryValueSnapshot? _gpuSnapshot;
     private bool _gpuApplied;
+    private bool _suppressCategoryChange;
 
     public MainWindow()
     {
@@ -44,6 +45,7 @@ public partial class MainWindow : Window
         BuildCoreCheckBoxes();
         ConfigureSliders();
         ConfigureGpuChoices();
+        ConfigureCategoryBox();
         TargetBox.LostFocus += OnTargetLostFocus;
         RefreshProcesses();
 
@@ -199,16 +201,44 @@ public partial class MainWindow : Window
         return names.Length == 0 ? string.Empty : $" — {string.Join(", ", names)}";
     }
 
+    private void ConfigureCategoryBox()
+    {
+        _suppressCategoryChange = true;
+        CategoryBox.Items.Clear();
+        foreach (SoftwareCategory category in Enum.GetValues<SoftwareCategory>())
+        {
+            CategoryBox.Items.Add(CategoryLabel(category));
+        }
+
+        CategoryBox.SelectedIndex = (int)SoftwareCategory.Unknown;
+        _suppressCategoryChange = false;
+    }
+
+    private void OnCategoryChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressCategoryChange || CategoryBox.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        ApplyCategoryDefaults(
+            (SoftwareCategory)CategoryBox.SelectedIndex,
+            _detected?.AntiCheatDetected ?? false);
+    }
+
     private LaunchOptions BuildOptions(string executablePath)
     {
+        bool monitorOnly = MonitorOnlyCheck.IsChecked == true;
+        IReadOnlyList<int> coreIndices = monitorOnly ? Array.Empty<int>() : SelectedCores;
+
         return new LaunchOptions
         {
             ExecutablePath = executablePath,
-            CoreIndices = SelectedCores,
-            CpuPercent = CpuSlider.Value,
-            RamMegabytes = (ulong)Math.Round(RamSlider.Value),
+            CoreIndices = coreIndices,
+            CpuPercent = monitorOnly ? null : CpuSlider.Value,
+            RamMegabytes = monitorOnly ? null : (ulong)Math.Round(RamSlider.Value),
             KillOnJobClose = KillOnCloseCheck.IsChecked == true,
-            Priority = SelectedPriority,
+            Priority = monitorOnly ? null : SelectedPriority,
         };
     }
 
@@ -287,8 +317,8 @@ public partial class MainWindow : Window
             StartButton.IsEnabled = false;
             AttachButton.IsEnabled = false;
             StopButton.IsEnabled = true;
-            StatusText.Text = $"Работает: PID {session.ProcessId}";
-            Log($"Запущено: PID {session.ProcessId}, Job '{session.JobName}'.");
+            StatusText.Text = $"Работает: PID {session.ProcessId} · watchdog {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}";
+            Log($"Запущено: PID {session.ProcessId}, Job '{session.JobName}', watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Watchdog активен: при зависании или падении ResGuard цель будет завершена, лимиты освобождены.");
 
             try
@@ -362,8 +392,8 @@ public partial class MainWindow : Window
             StartButton.IsEnabled = false;
             AttachButton.IsEnabled = false;
             StopButton.IsEnabled = true;
-            StatusText.Text = $"Присоединено: PID {session.ProcessId}";
-            Log($"Присоединено к PID {session.ProcessId}: {session.ExecutablePath}.");
+            StatusText.Text = $"Присоединено: PID {session.ProcessId} · watchdog {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}";
+            Log($"Присоединено к PID {session.ProcessId}: {session.ExecutablePath}. Watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Существующие дочерние процессы не входят в Job; новые наследуют лимиты.");
             if (HookCheck.IsChecked == true || OverlayCheck.IsChecked == true || GpuPreferenceBox.SelectedIndex != 0)
             {
@@ -432,6 +462,7 @@ public partial class MainWindow : Window
 
     private async Task WaitForExitAsync(LaunchSession session)
     {
+        bool watchdogWarned = false;
         while (!session.IsStopped)
         {
             try
@@ -439,6 +470,12 @@ public partial class MainWindow : Window
                 if (session.HasExited)
                 {
                     break;
+                }
+
+                if (!watchdogWarned && !session.IsWatchdogRunning)
+                {
+                    watchdogWarned = true;
+                    Log("ВНИМАНИЕ: watchdog завершился, пока цель ещё работает.");
                 }
             }
             catch (ObjectDisposedException)
@@ -731,9 +768,13 @@ public partial class MainWindow : Window
                 (info.AntiCheatDetected ? " · обнаружен античит" : string.Empty);
             Log($"Определено ПО: {info.Summary}.");
 
+            _suppressCategoryChange = true;
+            CategoryBox.SelectedIndex = (int)info.Category;
+            _suppressCategoryChange = false;
+
             if (!LoadProfile(executablePath))
             {
-                ApplyCategoryDefaults(info);
+                ApplyCategoryDefaults(info.Category, info.AntiCheatDetected);
             }
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
@@ -744,12 +785,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyCategoryDefaults(SoftwareInfo info)
+    private void ApplyCategoryDefaults(SoftwareCategory category, bool antiCheatDetected)
     {
-        CategoryDefaults defaults = CategoryDefaults.For(info.Category);
+        CategoryDefaults defaults = CategoryDefaults.For(category);
         if (!defaults.LimitByDefault)
         {
-            Log($"Категория {CategoryLabel(info.Category)}: автоматические лимиты не применяются.");
+            Log($"Категория {CategoryLabel(category)}: автоматические лимиты не применяются.");
             return;
         }
 
@@ -771,11 +812,11 @@ public partial class MainWindow : Window
 
         PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, defaults.Priority));
         KillOnCloseCheck.IsChecked = defaults.KillOnJobClose;
-        HookCheck.IsChecked = defaults.HookEnabled && !info.AntiCheatDetected;
+        HookCheck.IsChecked = defaults.HookEnabled && !antiCheatDetected;
         FpsSlider.Value = Math.Clamp(defaults.FpsLimit, 0, FpsSlider.Maximum);
         OverlayCheck.IsChecked = defaults.OverlayEnabled;
         Log(
-            $"Применены авто-настройки категории {CategoryLabel(info.Category)}: " +
+            $"Применены авто-настройки категории {CategoryLabel(category)}: " +
             $"{cores} ядр., CPU {defaults.CpuPercent?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-"}%, " +
             $"RAM {defaults.RamMegabytes?.ToString(CultureInfo.InvariantCulture) ?? "-"} МБ.");
     }
@@ -826,20 +867,37 @@ public partial class MainWindow : Window
                 return false;
             }
 
-            int coreCount = profile.CoreCount ?? Environment.ProcessorCount;
-            foreach (CheckBox checkBox in _coreCheckBoxes)
+            if (profile.Cores is { Count: > 0 } savedCores)
             {
-                checkBox.IsChecked = (int)checkBox.Tag < coreCount;
+                var coreSet = savedCores.ToHashSet();
+                foreach (CheckBox checkBox in _coreCheckBoxes)
+                {
+                    checkBox.IsChecked = coreSet.Contains((int)checkBox.Tag);
+                }
+            }
+            else
+            {
+                int coreCount = profile.CoreCount ?? Environment.ProcessorCount;
+                foreach (CheckBox checkBox in _coreCheckBoxes)
+                {
+                    checkBox.IsChecked = (int)checkBox.Tag < coreCount;
+                }
             }
 
             CpuSlider.Value = Math.Clamp(profile.CpuPercent ?? 60, CpuSlider.Minimum, CpuSlider.Maximum);
             RamSlider.Value = Math.Clamp((double)(profile.RamMegabytes ?? 1024), RamSlider.Minimum, RamSlider.Maximum);
             FpsSlider.Value = Math.Clamp(profile.FpsLimit, 0, FpsSlider.Maximum);
             KillOnCloseCheck.IsChecked = profile.KillOnJobClose;
+            MonitorOnlyCheck.IsChecked = profile.MonitorOnly;
             PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, profile.Priority));
             HookCheck.IsChecked = profile.HookEnabled;
             GpuPreferenceBox.SelectedIndex = Math.Clamp((int)profile.GpuPreference, 0, GpuPreferenceBox.Items.Count - 1);
             OverlayCheck.IsChecked = profile.OverlayEnabled;
+
+            _suppressCategoryChange = true;
+            CategoryBox.SelectedIndex = (int)profile.Category;
+            _suppressCategoryChange = false;
+
             Log($"Профиль загружен: {Path.GetFileName(executablePath)}.");
             return true;
         }
@@ -861,11 +919,16 @@ public partial class MainWindow : Window
             var profile = new AppProfile
             {
                 ExecutablePath = plan.Options.ExecutablePath,
-                CoreCount = plan.SelectedCoreCount,
-                CpuPercent = plan.Options.CpuPercent,
-                RamMegabytes = plan.Options.RamMegabytes,
+                CoreCount = SelectedCores.Count == 0 ? null : SelectedCores.Count,
+                Cores = SelectedCores.Count == 0 ? null : SelectedCores,
+                CpuPercent = CpuSlider.Value,
+                RamMegabytes = (ulong)Math.Round(RamSlider.Value),
                 KillOnJobClose = plan.Limits.KillOnJobClose,
-                Priority = plan.Priority ?? JobPriority.Normal,
+                MonitorOnly = MonitorOnlyCheck.IsChecked == true,
+                Priority = SelectedPriority,
+                Category = CategoryBox.SelectedIndex >= 0
+                    ? (SoftwareCategory)CategoryBox.SelectedIndex
+                    : SoftwareCategory.Unknown,
                 HookEnabled = HookCheck.IsChecked == true,
                 FpsLimit = (uint)Math.Round(FpsSlider.Value),
                 GpuPreference = (GpuPreference)GpuPreferenceBox.SelectedIndex,

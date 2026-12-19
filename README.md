@@ -247,6 +247,9 @@ covers the GUI, the headless launcher and the watchdog.
   clears) the governed job; exceeding the 1000 ms deadline exits with code 3;
 - the watchdog writes `%TEMP%\ResGuard\watchdog.log`.
 
+The GUI shows the watchdog PID and logs a warning if the watchdog exits while the
+target is still running.
+
 The journal (`%TEMP%\ResGuard\journal-<id>.json`) supports string, expand-string,
 DWORD, QWORD, multi-string and binary registry values. The GPU preference changed
 by the Stage 4 module is captured into the same journal; NVAPI rollback is still
@@ -347,6 +350,9 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
   browser, development, game, media, communication, system, utility). A saved
   profile wins; otherwise category defaults prefill the controls. System and
   unknown targets do not get automatic limits.
+- `--auto` (CLI) and the category selector (GUI) apply the detected category
+  defaults. "Только мониторинг" launches without CPU/RAM/affinity limits while
+  keeping the hook and overlay available.
 - Critical system processes are refused. The anti-cheat guard also refuses
   attach to protected processes.
 

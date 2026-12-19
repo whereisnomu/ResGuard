@@ -1,3 +1,4 @@
+using System.Globalization;
 using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
@@ -98,11 +99,41 @@ internal static class LaunchCommand
             ramMegabytes ??= recommendation.RamMegabytes;
         }
 
+        if (parsed.Auto &&
+            cores is null &&
+            coreCount is null &&
+            cpuPercent is null &&
+            ramMegabytes is null &&
+            preset is null)
+        {
+            SoftwareInfo info = SoftwareDetector.Detect(parsed.ExecutablePath!);
+            CategoryDefaults defaults = CategoryDefaults.For(info.Category);
+            if (defaults.LimitByDefault)
+            {
+                if (defaults.CoreCount is int autoCores)
+                {
+                    cores = Enumerable.Range(0, autoCores).ToList();
+                }
+
+                cpuPercent = defaults.CpuPercent;
+                ramMegabytes = defaults.RamMegabytes;
+                Console.WriteLine(
+                    $"Auto              : {info.Summary} -> " +
+                    $"{defaults.CoreCount?.ToString(CultureInfo.InvariantCulture) ?? "all"} core(s), " +
+                    $"CPU {defaults.CpuPercent?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-"}%, " +
+                    $"RAM {defaults.RamMegabytes?.ToString(CultureInfo.InvariantCulture) ?? "-"} MB");
+            }
+            else
+            {
+                Console.WriteLine(
+                    $"Auto              : {info.Summary} -> category {info.Category} gets no automatic limits");
+            }
+        }
+
         if (cores is not null && coreCount is not null)
         {
             throw new ArgumentException("Both Cores and CoreCount are configured; the preset file is invalid.");
         }
-
         IReadOnlyList<int> coreIndices;
         if (cores is not null)
         {
