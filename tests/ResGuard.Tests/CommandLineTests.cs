@@ -106,5 +106,14 @@ internal static class CommandLineTests
             Assert.True(command.Contains("--kill-on-close", StringComparison.Ordinal), "Kill-on-close is included.");
             Assert.True(command.Contains("--priority below-normal", StringComparison.Ordinal), "Priority is included.");
         });
+
+        runner.Run("cli: core list formatting compresses ranges", () =>
+        {
+            Assert.Equal("0-3, 8, 10", OutputFormat.CoreList([0, 1, 2, 3, 8, 10]));
+            Assert.Equal("5", OutputFormat.CoreList([5]));
+            Assert.Equal(string.Empty, OutputFormat.CoreList([]));
+            Assert.Equal("0, 2", OutputFormat.CoreList([0, 2]));
+            Assert.Equal("0-2", OutputFormat.CoreList([2, 0, 1]));
+        });
     }
 }
