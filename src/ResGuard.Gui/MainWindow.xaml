@@ -10,6 +10,7 @@
         PreviewDrop="OnDrop"
         Closing="OnWindowClosing"
         PreviewKeyDown="OnWindowKeyDown"
+        WindowStartupLocation="CenterScreen"
         FontSize="13">
     <Window.Resources>
         <SolidColorBrush x:Key="AppBackground" Color="#F5F6F8" />

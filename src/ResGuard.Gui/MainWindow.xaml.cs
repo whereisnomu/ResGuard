@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = $"ResGuard {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
 
         _theme = App.StartupTheme;
         ApplyTheme(_theme);
@@ -1066,6 +1067,7 @@ public partial class MainWindow : Window
             UnauthorizedAccessException)
         {
             Log($"Ошибка присоединения: {ex.Message}");
+            SetStatus("Ошибка", StatusTone.Error);
             MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
