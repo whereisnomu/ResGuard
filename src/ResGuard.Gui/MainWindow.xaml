@@ -262,7 +262,7 @@
         <Grid Grid.Row="0" Margin="0,0,0,20">
             <StackPanel>
                 <TextBlock Text="ResGuard" FontSize="26" FontWeight="Bold" />
-                <TextBlock Text="Ограничение ресурсов одного приложения"
+                <TextBlock Text="Ограничение ресурсов приложений"
                            Foreground="{DynamicResource SecondaryText}" Margin="0,2,0,0" />
                 <TextBlock Margin="0,2,0,0" Foreground="{DynamicResource SecondaryText}">
                     <Hyperlink NavigateUri="https://github.com/whereisnomu"
