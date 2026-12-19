@@ -178,6 +178,12 @@ internal static class PresetTests
             IReadOnlyList<ResourcePreset> yearMatch = catalog.FilterPresets("2014", null, null);
             Assert.True(yearMatch.Count >= 1, "Searching a year should match presets.");
             Assert.True(yearMatch.All(preset => preset.Year == 2014), "Year search must match the year exactly.");
+
+            IReadOnlyList<ResourcePreset> multiToken = catalog.FilterPresets("GTX 750", null, null);
+            Assert.True(multiToken.Count >= 1, "Multi-token search should match GPU words.");
+            Assert.True(
+                multiToken.Any(preset => preset.Gpu?.Contains("GTX 750", StringComparison.OrdinalIgnoreCase) == true),
+                "The GTX 750 Ti preset should match.");
         });
 
         runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>

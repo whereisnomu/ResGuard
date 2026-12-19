@@ -75,5 +75,26 @@ internal static class ProfileTests
             Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(profile with { CoreCount = 3 }, 4));
             Assert.Throws<InvalidDataException>(() => ProfileStore.Validate(profile with { Cores = [1, 1], CoreCount = 2 }, 4));
         });
+
+        runner.Run("profiles: import merge replaces entries by executable path", () =>
+        {
+            var existing = new ProfileCatalog
+            {
+                Profiles =
+                [
+                    new AppProfile { ExecutablePath = @"C:\a.exe", CpuPercent = 50 },
+                    new AppProfile { ExecutablePath = @"C:\b.exe", CpuPercent = 60 },
+                ],
+            };
+            var imported = new ProfileCatalog
+            {
+                Profiles = [new AppProfile { ExecutablePath = @"C:\A.EXE", CpuPercent = 90 }],
+            };
+
+            ProfileCatalog merged = ProfileStore.Merge(existing, imported);
+            Assert.Equal(2, merged.Profiles.Count);
+            Assert.Equal(90.0, merged.Find(@"C:\a.exe")!.CpuPercent!.Value);
+            Assert.Equal(60.0, merged.Find(@"C:\b.exe")!.CpuPercent!.Value);
+        });
     }
 }

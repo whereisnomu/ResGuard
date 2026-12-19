@@ -632,8 +632,9 @@ public partial class MainWindow : Window
             _ => (null, null),
         };
 
+        string search = $"{PresetSearchBox.Text} {SelectedGpuEraToken}".Trim();
         IReadOnlyList<ResourcePreset> filtered =
-            _presetCatalog.FilterPresets(PresetSearchBox.Text, range.Min, range.Max);
+            _presetCatalog.FilterPresets(search, range.Min, range.Max);
 
         _suppressPresetChange = true;
         HardwarePresetBox.ItemsSource = filtered.Select(preset => new HardwarePresetChoice(preset)).ToList();
@@ -644,6 +645,17 @@ public partial class MainWindow : Window
     private void OnEraFilterChanged(object sender, SelectionChangedEventArgs e) => RefreshHardwarePresets();
 
     private void OnPresetSearchChanged(object sender, TextChangedEventArgs e) => RefreshHardwarePresets();
+
+    private void OnGpuEraChanged(object sender, SelectionChangedEventArgs e) => RefreshHardwarePresets();
+
+    private string SelectedGpuEraToken => GpuEraBox?.SelectedIndex switch
+    {
+        1 => "GeForce",
+        2 => "Radeon",
+        3 => "Intel",
+        4 => "Vega",
+        _ => string.Empty,
+    };
 
     private void OnHardwarePresetSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -1237,6 +1249,70 @@ public partial class MainWindow : Window
 
         TargetBox.Text = choice.Profile.ExecutablePath;
         DetectTarget(choice.Profile.ExecutablePath);
+    }
+
+    private void OnExportProfiles(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт профилей",
+                Filter = "JSON (*.json)|*.json",
+                FileName = "resguard-profiles.json",
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            ProfileStore.Save(dialog.FileName, catalog);
+            Log($"Профили экспортированы: {dialog.FileName}");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException)
+        {
+            Log($"Экспорт профилей не удался: {ex.Message}");
+        }
+    }
+
+    private void OnImportProfiles(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Импорт профилей",
+            Filter = "JSON (*.json)|*.json",
+            CheckFileExists = true,
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            ProfileCatalog imported = ProfileStore.Load(dialog.FileName);
+            ProfileCatalog existing = ProfileStore.Load(_profilePath);
+            ProfileCatalog merged = ProfileStore.Merge(existing, imported);
+            ProfileStore.Save(_profilePath, merged);
+            RefreshProfiles();
+            Log($"Импортировано профилей: {imported.Profiles.Count}.");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException or
+            ArgumentException)
+        {
+            Log($"Импорт профилей не удался: {ex.Message}");
+        }
     }
 
     private void OnDeleteProfile(object sender, RoutedEventArgs e)

@@ -80,6 +80,34 @@ public static class ProfileStore
         return catalog with { Profiles = profiles };
     }
 
+    /// <summary>Merges an imported profile catalog; imported entries win by executable path.</summary>
+    public static ProfileCatalog Merge(ProfileCatalog existing, ProfileCatalog imported)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(imported);
+        int processors = Environment.ProcessorCount;
+        Validate(existing, processors);
+        Validate(imported, processors);
+
+        var byPath = new Dictionary<string, AppProfile>(StringComparer.OrdinalIgnoreCase);
+        foreach (AppProfile profile in existing.Profiles)
+        {
+            byPath[Normalize(profile.ExecutablePath)] = profile;
+        }
+
+        foreach (AppProfile profile in imported.Profiles)
+        {
+            byPath[Normalize(profile.ExecutablePath)] = profile;
+        }
+
+        return existing with
+        {
+            Profiles = byPath.Values
+                .OrderBy(profile => profile.ExecutablePath, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+        };
+    }
+
     public static void Validate(ProfileCatalog catalog, int logicalProcessors)
     {
         ArgumentNullException.ThrowIfNull(catalog);

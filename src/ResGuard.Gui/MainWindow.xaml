@@ -334,8 +334,11 @@
                             <ComboBox x:Name="ProfileBox" Grid.Column="3" Height="26" Margin="8,0,0,0"
                                       SelectionChanged="OnProfileSelected"
                                       ToolTip="Сохранённые профили приложений, свежие сверху" />
-                            <Button Grid.Column="4" Content="Удалить" Style="{StaticResource SecondaryButton}"
-                                    Margin="8,0,0,0" Click="OnDeleteProfile" />
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="8,0,0,0">
+                                <Button Content="Импорт" Style="{StaticResource SecondaryButton}" Click="OnImportProfiles" />
+                                <Button Content="Экспорт" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnExportProfiles" />
+                                <Button Content="Удалить" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnDeleteProfile" />
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -388,6 +391,21 @@
                                               DisplayMemberPath="Label" ToolTip="Применить пресет эпохи"
                                               SelectionChanged="OnHardwarePresetSelected" />
                                 </Grid>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBlock VerticalAlignment="Center" Text="GPU эпохи:" />
+                                    <ComboBox x:Name="GpuEraBox" Width="150" Height="28" Margin="8,0,0,0"
+                                              SelectedIndex="0" SelectionChanged="OnGpuEraChanged">
+                                        <ComboBoxItem Content="Любая" />
+                                        <ComboBoxItem Content="GeForce" />
+                                        <ComboBoxItem Content="Radeon" />
+                                        <ComboBoxItem Content="Intel HD/UHD" />
+                                        <ComboBoxItem Content="Vega" />
+                                    </ComboBox>
+                                    <TextBlock VerticalAlignment="Center" Margin="8,0,0,0"
+                                               Style="{StaticResource Hint}"
+                                               Text="фильтр по видеокартам эпох" />
+                                </StackPanel>
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>

@@ -34,15 +34,17 @@ public sealed record PresetCatalog
             query = query.Where(preset => preset.Year is int year && year <= maximum);
         }
 
-        if (!string.IsNullOrWhiteSpace(search))
+        string[] tokens = string.IsNullOrWhiteSpace(search)
+            ? []
+            : search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 0)
         {
-            string text = search.Trim();
-            query = query.Where(preset =>
-                Contains(preset.Name, text) ||
-                Contains(preset.CpuMatch, text) ||
-                Contains(preset.Gpu, text) ||
-                Contains(preset.Description, text) ||
-                Contains(preset.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture), text));
+            query = query.Where(preset => tokens.All(token =>
+                Contains(preset.Name, token) ||
+                Contains(preset.CpuMatch, token) ||
+                Contains(preset.Gpu, token) ||
+                Contains(preset.Description, token) ||
+                Contains(preset.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture), token)));
         }
 
         return query
