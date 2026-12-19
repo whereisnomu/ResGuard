@@ -93,7 +93,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="220" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -109,6 +109,8 @@
                         <StackPanel Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,4">
                             <Button Content="Все" Width="60" Padding="0" Click="OnAllCores" />
                             <Button Content="Снять" Width="60" Padding="0" Margin="6,0,0,0" Click="OnNoCores" />
+                            <Button Content="1 поток/ядро" Width="110" Padding="0" Margin="6,0,0,0" Click="OnOneThreadPerCore" />
+                            <Button Content="P-ядра" Width="70" Padding="0" Margin="6,0,0,0" Click="OnPerformanceCores" />
                             <TextBlock x:Name="CoreSummaryText" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#666" />
                         </StackPanel>
 

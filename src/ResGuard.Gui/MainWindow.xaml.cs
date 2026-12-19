@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private readonly List<CheckBox> _coreCheckBoxes = [];
     private readonly DispatcherTimer _statsTimer;
     private List<ProcessChoice> _allProcessChoices = [];
+    private MemoryStatus? _memoryStatus;
+    private PeArchitecture _targetArchitecture = PeArchitecture.Unknown;
     private SoftwareInfo? _detected;
     private LaunchSession? _session;
     private HookChannel? _hookChannel;
@@ -61,7 +63,7 @@ public partial class MainWindow : Window
         _statsTimer.Tick += (_, _) => UpdateLiveStats();
         _statsTimer.Start();
 
-        Log($"Машина: {Environment.ProcessorCount} логических CPU, {SystemInfo.GetTotalRamMegabytes()} МБ RAM.");
+        LogHardwareProfile();
         Log("Режим: одно приложение (его дерево процессов), не вся система.");
         Log("Перетащите .exe в окно или укажите путь вручную.");
     }
@@ -82,17 +84,36 @@ public partial class MainWindow : Window
     {
         CoresPanel.Children.Clear();
         _coreCheckBoxes.Clear();
-        int defaultCores = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
+
+        int defaultCount = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
+        HashSet<int> defaultCores = CpuTopology.DefaultCoreIndices(defaultCount).ToHashSet();
+        IReadOnlyList<LogicalCpu> cpus = CpuTopology.EnumerateLogicalCpus();
+        bool hybrid = cpus.Select(cpu => cpu.EfficiencyClass).Distinct().Count() > 1;
+        byte highestClass = cpus.Count > 0 ? cpus.Max(cpu => cpu.EfficiencyClass) : (byte)0;
+        Dictionary<int, LogicalCpu> byLogical = cpus.ToDictionary(cpu => cpu.LogicalIndex);
 
         for (int core = 0; core < Math.Min(Environment.ProcessorCount, 64); core++)
         {
+            string label = core.ToString(CultureInfo.InvariantCulture);
+            string toolTip = $"Логический CPU {core}";
+            if (byLogical.TryGetValue(core, out LogicalCpu? info) && info is not null)
+            {
+                label = hybrid
+                    ? $"{core.ToString(CultureInfo.InvariantCulture)} {(info.EfficiencyClass == highestClass ? "P" : "E")}"
+                    : core.ToString(CultureInfo.InvariantCulture);
+                toolTip =
+                    $"Логический CPU {core}, физическое ядро {info.PhysicalCore}, " +
+                    $"класс эффективности {info.EfficiencyClass}";
+            }
+
             var checkBox = new CheckBox
             {
-                Content = core.ToString(CultureInfo.InvariantCulture),
+                Content = label,
                 Tag = core,
-                IsChecked = core < defaultCores,
+                IsChecked = defaultCores.Contains(core),
                 Margin = new Thickness(0, 0, 14, 4),
                 MinWidth = 46,
+                ToolTip = toolTip,
             };
             checkBox.Checked += OnCoreSelectionChanged;
             checkBox.Unchecked += OnCoreSelectionChanged;
@@ -105,12 +126,55 @@ public partial class MainWindow : Window
 
     private void ConfigureSliders()
     {
-        ulong ramMegabytes = SystemInfo.GetTotalRamMegabytes();
-        RamSlider.Maximum = Math.Max(512, Math.Min(32768, ramMegabytes / 512 * 512));
-        RamSlider.Value = Math.Min(1024, RamSlider.Maximum);
+        MemoryStatus memory = MemoryStatus.Query();
+        _memoryStatus = memory;
+        ulong sliderMax = Math.Max(512, Math.Min(32768, memory.TotalMegabytes / 512 * 512));
+        RamSlider.Maximum = sliderMax;
+        RamSlider.Value = Math.Min(1024, sliderMax);
         UpdateRamSummary();
         UpdateFpsSummary();
     }
+
+    private void LogHardwareProfile()
+    {
+        try
+        {
+            CpuTopology topology = CpuTopology.Detect();
+            CpuIdentity identity = CpuIdentity.Detect();
+            MemoryStatus memory = MemoryStatus.Query();
+            PowerProfile power = PowerProfile.Detect();
+            _memoryStatus = memory;
+
+            Log($"CPU: {SystemInfo.GetProcessorName() ?? "?"}");
+            Log(
+                $"  {topology.PhysicalCores} ядер / {topology.LogicalProcessors} потоков · " +
+                $"SMT {(topology.SmtEnabled ? "да" : "нет")} · L2 {FormatMegabytes(topology.L2CacheBytes)} · " +
+                $"L3 {FormatMegabytes(topology.L3CacheBytes)} · {identity.Vendor} family {identity.Family} " +
+                $"model {identity.Model} step {identity.Stepping}");
+            Log(
+                $"  Топология: {topology.Packages} пакет(ов), {topology.ProcessorGroups} processor group(s), " +
+                $"{topology.NumaNodes} NUMA узл(ов).");
+            Log($"Память: {memory.TotalMegabytes} МБ всего, {memory.AvailableMegabytes} МБ доступно, загрузка {memory.LoadPercent}%.");
+            Log($"Питание: {power.SchemeName} · {(power.HasBattery ? "ноутбук" : "без батареи")} · {(power.OnAcPower ? "сеть" : "батарея")}.");
+
+            if (topology.ProcessorGroups > 1)
+            {
+                Log("Внимание: больше одной processor group; выбор ядер ограничен первой группой.");
+            }
+
+            if (power.IsPowerSaver)
+            {
+                Log("Внимание: схема питания «Power saver» может снижать FPS и точность калибровки.");
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            Log($"Аппаратный профиль недоступен: {ex.Message}");
+        }
+    }
+
+    private static string FormatMegabytes(ulong bytes) =>
+        (bytes / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
 
     private void OnCoreSelectionChanged(object sender, RoutedEventArgs e) => UpdateCoreSummary();
 
@@ -127,6 +191,29 @@ public partial class MainWindow : Window
         foreach (CheckBox checkBox in _coreCheckBoxes)
         {
             checkBox.IsChecked = false;
+        }
+    }
+
+    private void OnOneThreadPerCore(object sender, RoutedEventArgs e)
+    {
+        HashSet<int> selected = CpuTopology.OneThreadPerCore().ToHashSet();
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = selected.Contains((int)checkBox.Tag);
+        }
+    }
+
+    private void OnPerformanceCores(object sender, RoutedEventArgs e)
+    {
+        HashSet<int> selected = CpuTopology.PerformanceCoreIndices().ToHashSet();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = selected.Contains((int)checkBox.Tag);
         }
     }
 
@@ -168,7 +255,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        RamValueText.Text = $"{Math.Round(RamSlider.Value).ToString(CultureInfo.InvariantCulture)} МБ";
+        string available = _memoryStatus is { } memory
+            ? $" (доступно {memory.AvailableMegabytes.ToString(CultureInfo.InvariantCulture)})"
+            : string.Empty;
+        RamValueText.Text =
+            $"{Math.Round(RamSlider.Value).ToString(CultureInfo.InvariantCulture)} МБ{available}";
     }
 
     private void UpdateRamSummary() => OnRamSliderChanged(RamSlider, null!);
@@ -199,7 +290,8 @@ public partial class MainWindow : Window
         {
             Log("Обнаружены GPU: " + string.Join(
                 "; ",
-                adapters.Select(adapter => $"{adapter.Name} [{adapter.Class}, {adapter.MemoryLabel}]")) + ".");
+                adapters.Select(adapter =>
+                    $"{adapter.Name} [{adapter.Class}, {adapter.MemoryLabel}, {adapter.HardwareLabel}]")) + ".");
         }
     }
 
@@ -316,6 +408,11 @@ public partial class MainWindow : Window
 
         try
         {
+            if (HookCheck.IsChecked == true && _targetArchitecture != PeArchitecture.X64)
+            {
+                throw new InvalidOperationException("GPU/FPS хук доступен только для x64-целей.");
+            }
+
             LaunchPlan plan = LaunchPlan.Create(BuildOptions(GetTargetPath()));
             Log(
                 $"План: {plan.SelectedCoreCount} ядр(а), " +
@@ -1047,11 +1144,22 @@ public partial class MainWindow : Window
         {
             SoftwareInfo info = SoftwareDetector.Detect(executablePath);
             _detected = info;
+            PeArchitecture architecture = PeInspector.Detect(executablePath);
+            _targetArchitecture = architecture;
+            string architectureLabel = PeInspector.Describe(architecture);
             DetectionText.Text =
                 $"ПО: {info.DisplayName} · {info.CompanyName ?? "неизвестный издатель"} {info.FileVersion} · " +
-                $"категория: {CategoryLabel(info.Category)}" +
+                $"категория: {CategoryLabel(info.Category)} · {architectureLabel}" +
                 (info.AntiCheatDetected ? " · обнаружен античит" : string.Empty);
             Log($"Определено ПО: {info.Summary}.");
+
+            bool canHook = architecture == PeArchitecture.X64;
+            HookCheck.IsEnabled = canHook;
+            if (!canHook && HookCheck.IsChecked == true)
+            {
+                HookCheck.IsChecked = false;
+                Log($"GPU/FPS хук недоступен: архитектура цели {architectureLabel} (нужен x64).");
+            }
 
             _suppressCategoryChange = true;
             CategoryBox.SelectedIndex = (int)info.Category;

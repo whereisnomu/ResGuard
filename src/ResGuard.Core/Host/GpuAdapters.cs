@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace ResGuard.Core.Host;
@@ -13,16 +14,31 @@ public enum GpuAdapterClass
 public sealed record GpuAdapter(
     string Name,
     GpuAdapterClass Class,
-    ulong DedicatedVideoMemoryBytes)
+    ulong DedicatedVideoMemoryBytes,
+    uint? VendorId = null,
+    uint? DeviceId = null,
+    string? DriverVersion = null)
 {
     public string MemoryLabel => DedicatedVideoMemoryBytes == 0
         ? "?"
         : (DedicatedVideoMemoryBytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+
+    public string HardwareLabel
+    {
+        get
+        {
+            string pci = VendorId is uint vendor && DeviceId is uint device
+                ? $"{vendor:X4}:{device:X4}"
+                : "?";
+            return DriverVersion is null ? pci : $"{pci} · driver {DriverVersion}";
+        }
+    }
 }
 
 /// <summary>
-/// Enumerates display adapters through EnumDisplayDevicesW and reads dedicated VRAM
-/// from the display class registry key to tell integrated and discrete GPUs apart.
+/// Enumerates display adapters through EnumDisplayDevicesW and reads VRAM, PCI IDs and
+/// driver version from the display class registry key. The VRAM value distinguishes
+/// integrated and discrete GPUs.
 /// </summary>
 public static class GpuAdapters
 {
@@ -34,14 +50,14 @@ public static class GpuAdapters
 
     public static IReadOnlyList<GpuAdapter> Enumerate()
     {
-        List<(string Description, ulong Memory)> registry = ReadRegistryAdapters();
+        List<RegistryAdapter> registry = ReadRegistryAdapters();
         var names = new List<string>();
-        foreach ((string description, _) in registry)
+        foreach (RegistryAdapter entry in registry)
         {
-            if (!string.IsNullOrWhiteSpace(description) &&
-                !names.Contains(description, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(entry.Description) &&
+                !names.Contains(entry.Description, StringComparer.OrdinalIgnoreCase))
             {
-                names.Add(description);
+                names.Add(entry.Description);
             }
         }
 
@@ -62,11 +78,22 @@ public static class GpuAdapters
 
         return names.Select(name =>
         {
-            ulong memory = MatchMemory(name, registry);
+            RegistryAdapter? entry = registry.FirstOrDefault(item =>
+                item.Description.Contains(name, StringComparison.OrdinalIgnoreCase) ||
+                name.Contains(item.Description, StringComparison.OrdinalIgnoreCase));
+
+            ulong memory = entry?.Memory ?? 0;
             GpuAdapterClass adapterClass = memory > 0
                 ? memory >= DiscreteMemoryThreshold ? GpuAdapterClass.Discrete : GpuAdapterClass.Integrated
                 : Classify(name);
-            return new GpuAdapter(name, adapterClass, memory);
+
+            return new GpuAdapter(
+                name,
+                adapterClass,
+                memory,
+                entry?.VendorId,
+                entry?.DeviceId,
+                entry?.DriverVersion);
         }).ToList();
     }
 
@@ -100,23 +127,31 @@ public static class GpuAdapters
         return GpuAdapterClass.Unknown;
     }
 
-    private static ulong MatchMemory(string name, List<(string Description, ulong Memory)> registry)
+    /// <summary>Extracts PCI vendor/device IDs from a PnP device id such as PCI\VEN_10DE&amp;DEV_2860.</summary>
+    public static (uint VendorId, uint DeviceId)? ParsePciId(string? matchingDeviceId)
     {
-        foreach ((string description, ulong memory) in registry)
+        if (string.IsNullOrWhiteSpace(matchingDeviceId))
         {
-            if (description.Contains(name, StringComparison.OrdinalIgnoreCase) ||
-                name.Contains(description, StringComparison.OrdinalIgnoreCase))
-            {
-                return memory;
-            }
+            return null;
         }
 
-        return 0;
+        Match match = Regex.Match(
+            matchingDeviceId,
+            @"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})",
+            RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        return (
+            Convert.ToUInt32(match.Groups[1].Value, 16),
+            Convert.ToUInt32(match.Groups[2].Value, 16));
     }
 
-    private static List<(string Description, ulong Memory)> ReadRegistryAdapters()
+    private static List<RegistryAdapter> ReadRegistryAdapters()
     {
-        var result = new List<(string, ulong)>();
+        var result = new List<RegistryAdapter>();
         try
         {
             using RegistryKey? classKey = Registry.LocalMachine.OpenSubKey(DisplayClassKey);
@@ -140,16 +175,30 @@ public static class GpuAdapters
                     byte[] bytes when bytes.Length == 8 => BitConverter.ToUInt64(bytes, 0),
                     _ => 0,
                 };
-                result.Add((description, memory));
+
+                (uint VendorId, uint DeviceId)? pci = ParsePciId(key.GetValue("MatchingDeviceId") as string);
+                result.Add(new RegistryAdapter(
+                    description,
+                    memory,
+                    pci?.VendorId,
+                    pci?.DeviceId,
+                    key.GetValue("DriverVersion") as string));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            // Missing registry access only removes the memory hint; name classification still works.
+            // Missing registry access only removes the hardware hints; name classification still works.
         }
 
         return result;
     }
+
+    private sealed record RegistryAdapter(
+        string Description,
+        ulong Memory,
+        uint? VendorId,
+        uint? DeviceId,
+        string? DriverVersion);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DISPLAY_DEVICEW

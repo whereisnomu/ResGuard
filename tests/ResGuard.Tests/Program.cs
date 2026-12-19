@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using ResGuard.Core.Host;
 
 namespace ResGuard.Tests;
 
@@ -20,6 +21,8 @@ internal static class Program
                     return Report(args);
                 case "hold":
                     return Hold(args);
+                case "hardware":
+                    return PrintHardware();
             }
         }
 
@@ -37,6 +40,7 @@ internal static class Program
         ShortcutTests.Run(runner);
         ProfileTests.Run(runner);
         SoftwareTests.Run(runner);
+        HardwareTests.Run(runner);
         GraphicsTests.Run(runner, integration);
         CalibrationTests.Run(runner);
 
@@ -139,6 +143,36 @@ internal static class Program
     {
         int seconds = ReadIntOption(args, "--seconds", 30);
         Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        return 0;
+    }
+
+    /// <summary>Prints the detected hardware profile (diagnostic evidence).</summary>
+    private static int PrintHardware()
+    {
+        CpuTopology topology = CpuTopology.Detect();
+        CpuIdentity identity = CpuIdentity.Detect();
+        MemoryStatus memory = MemoryStatus.Query();
+        PowerProfile power = PowerProfile.Detect();
+
+        Console.WriteLine($"CPU: {SystemInfo.GetProcessorName() ?? "?"}");
+        Console.WriteLine($"Cores/threads: {topology.PhysicalCores}/{topology.LogicalProcessors} (SMT {topology.SmtEnabled})");
+        Console.WriteLine($"Caches: L2 {topology.L2CacheBytes / (1024 * 1024)} MB, L3 {topology.L3CacheBytes / (1024 * 1024)} MB");
+        Console.WriteLine($"Packages/groups/NUMA: {topology.Packages}/{topology.ProcessorGroups}/{topology.NumaNodes}");
+        Console.WriteLine($"CPUID: {identity.Vendor} family {identity.Family} model {identity.Model} step {identity.Stepping}");
+        Console.WriteLine($"Memory: {memory.TotalMegabytes} MB total, {memory.AvailableMegabytes} MB available, load {memory.LoadPercent}%");
+        Console.WriteLine($"Power: {power.SchemeName}, battery={power.HasBattery}, ac={power.OnAcPower}");
+        Console.WriteLine("Logical CPUs: " + string.Join(
+            ", ",
+            CpuTopology.EnumerateLogicalCpus().Select(cpu => $"{cpu.LogicalIndex}->core{cpu.PhysicalCore}/eff{cpu.EfficiencyClass}")));
+        Console.WriteLine("Default 2 cores: " + string.Join(", ", CpuTopology.DefaultCoreIndices(2)));
+        Console.WriteLine("One thread/core: " + string.Join(", ", CpuTopology.OneThreadPerCore()));
+        Console.WriteLine("P-cores: " + string.Join(", ", CpuTopology.PerformanceCoreIndices()));
+
+        foreach (GpuAdapter gpu in GpuAdapters.Enumerate())
+        {
+            Console.WriteLine($"GPU: {gpu.Name} [{gpu.Class}, {gpu.MemoryLabel}, {gpu.HardwareLabel}]");
+        }
+
         return 0;
     }
 
