@@ -16,6 +16,8 @@ internal static class SessionSummaryTests
             Assert.True(!running.IsIdle, "Three sessions is not idle.");
             Assert.True(running.CanStopAll, "Running sessions can be stopped.");
             Assert.Equal(3, running.RunningCount);
+            Assert.Equal(StatusTone.Running, running.Tone);
+            Assert.Equal(StatusTone.Idle, idle.Tone);
         });
 
         runner.Run("sessions: negative count is rejected", () =>

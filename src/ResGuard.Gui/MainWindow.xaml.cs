@@ -1008,13 +1008,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private enum StatusTone
-    {
-        Idle,
-        Running,
-        Error,
-    }
-
     private void SetStatus(string text, StatusTone tone)
     {
         StatusText.Text = text;
@@ -1754,40 +1747,6 @@ public partial class MainWindow : Window
             running.GpuApplied = false;
             running.GpuSnapshot = null;
         }
-    }
-
-    internal static string BuildShortcutArguments(LaunchPlan plan)
-    {
-        var builder = new StringBuilder();
-        builder.Append("--launch ").Append(ProcessLauncher.QuoteArgument(plan.Options.ExecutablePath));
-
-        if (plan.AffinityRestricted)
-        {
-            builder.Append(" --cores ").Append(string.Join(',', plan.Options.CoreIndices));
-        }
-
-        if (plan.Options.CpuPercent is double cpu)
-        {
-            builder.Append(" --cpu-percent ").Append(cpu.ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (plan.JobMemoryLimitBytes > 0)
-        {
-            builder.Append(" --ram-mb ")
-                .Append((plan.JobMemoryLimitBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (plan.Limits.KillOnJobClose)
-        {
-            builder.Append(" --kill-on-close");
-        }
-
-        if (plan.Priority is JobPriority priority && priority != JobPriority.Normal)
-        {
-            builder.Append(" --priority ").Append(JobPriorityMap.ToCliValue(priority));
-        }
-
-        return builder.ToString();
     }
 
     private void OnCreateShortcut(object sender, RoutedEventArgs e)
