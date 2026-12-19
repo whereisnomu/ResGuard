@@ -95,6 +95,17 @@ internal static class HardwareTests
             }
         });
 
+        runner.Run("hardware: adapter classification and descriptions", () =>
+        {
+            Assert.Equal(GpuAdapterClass.Discrete, GpuAdapters.Classify("AMD Radeon RX 6700 XT"));
+            Assert.Equal(GpuAdapterClass.Integrated, GpuAdapters.Classify("AMD Radeon(TM) Graphics"));
+            Assert.Equal(GpuAdapterClass.Discrete, GpuAdapters.Classify("Intel Arc A770"));
+            Assert.Equal(GpuAdapterClass.Unknown, GpuAdapters.Classify("Microsoft Basic Display"));
+            Assert.Equal("x64", PeInspector.Describe(PeArchitecture.X64));
+            Assert.Equal("unknown", PeInspector.Describe(PeArchitecture.Unknown));
+            Assert.Equal("1234", PowerProfile.NameFor("1234"));
+        });
+
         runner.Run("hardware: GPU PCI ids are parsed", () =>
         {
             (uint VendorId, uint DeviceId) pci =
