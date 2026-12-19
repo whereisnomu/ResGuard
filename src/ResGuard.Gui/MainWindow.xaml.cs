@@ -316,7 +316,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        FpsValueText.Text = Math.Round(FpsSlider.Value).ToString(CultureInfo.InvariantCulture);
+        FpsValueText.Text = Math.Round(FpsSlider.Value).ToString(CultureInfo.InvariantCulture) + " FPS";
         UpdatePreview();
     }
 

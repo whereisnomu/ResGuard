@@ -192,6 +192,13 @@ internal static class WatchdogTests
             }
         });
 
+        runner.Run("watchdog: outcome maps to documented exit codes", () =>
+        {
+            Assert.Equal(0, new WatchdogOutcome("shutdown", false, TimeSpan.Zero, [], true).ExitCode);
+            Assert.Equal(2, new WatchdogOutcome("rollback", true, TimeSpan.Zero, [], true).ExitCode);
+            Assert.Equal(3, new WatchdogOutcome("late", true, TimeSpan.Zero, [], false).ExitCode);
+        });
+
         runner.Run("watchdog: rollback terminates the governed job", () =>
         {
             string session = Guid.NewGuid().ToString("N");

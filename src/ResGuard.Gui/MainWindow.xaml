@@ -493,7 +493,7 @@
                                                     Value="60" VerticalAlignment="Center" Margin="0,6"
                                                     ValueChanged="OnFpsSliderChanged" />
                                             <TextBlock x:Name="FpsValueText" Grid.Column="2" VerticalAlignment="Center"
-                                                       Margin="8,0,0,0" Text="60" />
+                                                       Margin="8,0,0,0" Text="60 FPS" />
                                         </Grid>
 
                                         <Grid Margin="0,8,0,0">
