@@ -519,6 +519,23 @@
                                         </Grid>
 
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock VerticalAlignment="Center" Text="Прозрачность:" />
+                                            <Slider x:Name="OverlayOpacitySlider" Width="150" Minimum="0.3"
+                                                    Maximum="1" Value="0.88" Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ValueChanged="OnOverlayOpacityChanged" />
+                                            <TextBlock VerticalAlignment="Center" Text="Угол:" Margin="12,0,0,0" />
+                                            <ComboBox x:Name="OverlayCornerBox" Width="150" Height="26"
+                                                      Margin="8,0,0,0" SelectedIndex="0"
+                                                      SelectionChanged="OnOverlayCornerChanged">
+                                                <ComboBoxItem Content="Справа сверху" />
+                                                <ComboBoxItem Content="Слева сверху" />
+                                                <ComboBoxItem Content="Справа снизу" />
+                                                <ComboBoxItem Content="Слева снизу" />
+                                            </ComboBox>
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                             <TextBlock VerticalAlignment="Center" Text="Фильтр GPU:" />
                                             <ComboBox x:Name="GpuClassBox" Width="120" Height="26" Margin="8,0,0,0"
                                                       SelectedIndex="0" SelectionChanged="OnGpuClassChanged">

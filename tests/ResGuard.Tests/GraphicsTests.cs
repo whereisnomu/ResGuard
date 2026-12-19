@@ -51,6 +51,12 @@ internal static class GraphicsTests
 
             channel.LimiterEnabled = false;
             Assert.True(!channel.Read().LimiterEnabled, "The limiter flag should be cleared.");
+
+            channel.OverlayOpacity = 200;
+            channel.OverlayCorner = 2;
+            Assert.Equal(200u, channel.OverlayOpacity);
+            Assert.Equal(2u, channel.OverlayCorner);
+            Assert.Equal(200u, (channel.Read().Diagnostics >> 8) & 0xFF);
         });
 
         runner.Run("graphics: GPU preference is written, read and restored", () =>

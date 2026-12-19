@@ -944,6 +944,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnOverlayOpacityChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => ApplyOverlayStyle();
+
+    private void OnOverlayCornerChanged(object sender, SelectionChangedEventArgs e) => ApplyOverlayStyle();
+
+    private void ApplyOverlayStyle()
+    {
+        if (OverlayOpacitySlider is null || OverlayCornerBox is null)
+        {
+            return;
+        }
+
+        uint opacity = (uint)Math.Round(Math.Clamp(OverlayOpacitySlider.Value, 0.3, 1.0) * 255);
+        uint corner = (uint)Math.Max(0, OverlayCornerBox.SelectedIndex);
+        foreach (RunningSession running in _sessions)
+        {
+            if (running.HookChannel is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                running.HookChannel.OverlayOpacity = opacity;
+                running.HookChannel.OverlayCorner = corner;
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     private void OnStopAll(object sender, RoutedEventArgs e) => StopAll();
 
     private void OnResetSettings(object sender, RoutedEventArgs e)
@@ -1603,6 +1634,8 @@ public partial class MainWindow : Window
 
                 running.HookChannel.TargetFps = (uint)Math.Round(FpsSlider.Value);
                 running.HookChannel.LimiterEnabled = true;
+                running.HookChannel.OverlayOpacity = (uint)Math.Round(Math.Clamp(OverlayOpacitySlider.Value, 0.3, 1.0) * 255);
+                running.HookChannel.OverlayCorner = (uint)Math.Max(0, OverlayCornerBox.SelectedIndex);
                 Log($"Hook DLL загружена в '{running.DisplayName}' (base 0x{module.ToInt64():X}); FPS cap = {running.HookChannel.TargetFps}.");
 
                 if (VramLimitBox.Text.Trim().Length > 0)

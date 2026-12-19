@@ -38,5 +38,10 @@ public static class HookProtocol
     public const uint FlagLimiterEnabled = 1u << 0;
     public const uint FlagOverlayEnabled = 1u << 1;
 
+    /// <summary>Low byte of SharedState.reserved holds installed-hook diagnostics.</summary>
+    public const uint DiagnosticsMask = 0xFF;
+    public const int OverlayOpacityShift = 8;
+    public const int OverlayCornerShift = 16;
+
     public static string SharedMemoryName(int processId) => $@"Local\ResGuard.Hook.{processId}";
 }

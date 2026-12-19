@@ -21,6 +21,7 @@ HANDLE g_thread = nullptr;
 HWND g_window = nullptr;
 SharedState* g_state = nullptr;
 wchar_t g_text[256] = L"ResGuard";
+uint32_t g_lastReserved = 0xFFFFFFFF;
 
 void Paint(HWND window) {
     PAINTSTRUCT paint{};
@@ -53,6 +54,24 @@ LRESULT CALLBACK OverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         }
 
         ShowWindow(window, SW_SHOWNOACTIVATE);
+
+        const uint32_t reserved = g_state != nullptr
+            ? static_cast<uint32_t>(InterlockedCompareExchange(
+                reinterpret_cast<volatile LONG*>(&g_state->reserved), 0, 0))
+            : 0;
+        if (reserved != g_lastReserved) {
+            g_lastReserved = reserved;
+
+            const BYTE opacity = static_cast<BYTE>((reserved >> 8) & 0xFF);
+            SetLayeredWindowAttributes(window, 0, opacity == 0 ? 225 : opacity, LWA_ALPHA);
+
+            const uint32_t corner = (reserved >> 16) & 0x3;
+            RECT workArea{};
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0);
+            const int x = (corner & 1) != 0 ? workArea.left + 16 : workArea.right - kWidth - 16;
+            const int y = (corner & 2) != 0 ? workArea.bottom - kHeight - 16 : workArea.top + 16;
+            SetWindowPos(window, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         const uint32_t fpsX100 = g_state != nullptr
             ? static_cast<uint32_t>(InterlockedCompareExchange(
                 reinterpret_cast<volatile LONG*>(&g_state->measuredFpsX100), 0, 0))
