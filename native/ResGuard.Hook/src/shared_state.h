@@ -10,6 +10,7 @@ inline constexpr uint32_t kSharedVersion = 1;
 
 enum SharedFlag : uint32_t {
     kFlagLimiterEnabled = 1u << 0,
+    kFlagOverlayEnabled = 1u << 1,
 };
 
 enum HookStatus : uint32_t {

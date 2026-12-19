@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(ResGuard.Hook SHARED
     src/dllmain.cpp
     src/ipc.cpp
+    src/overlay.cpp
     src/present_hook.cpp
 )
 

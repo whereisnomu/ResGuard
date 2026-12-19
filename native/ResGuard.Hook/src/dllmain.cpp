@@ -1,4 +1,5 @@
 #include "ipc.h"
+#include "overlay.h"
 #include "present_hook.h"
 
 #include <windows.h>
@@ -28,10 +29,13 @@ DWORD WINAPI Worker(LPVOID) {
         reinterpret_cast<volatile LONG*>(&state->status),
         static_cast<LONG>(resguard::kStatusReady));
 
+    resguard::StartOverlayThread(state);
+
     while (!g_stop.load(std::memory_order_relaxed)) {
         Sleep(250);
     }
 
+    resguard::StopOverlayThread();
     resguard::UninstallPresentHook();
     g_shared.Close();
     return 0;

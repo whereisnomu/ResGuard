@@ -92,6 +92,19 @@ public sealed class HookChannel : IDisposable
         }
     }
 
+    public bool OverlayEnabled
+    {
+        get => (ReadNative().Flags & HookProtocol.FlagOverlayEnabled) != 0;
+        set
+        {
+            uint flags = ReadNative().Flags;
+            flags = value
+                ? flags | HookProtocol.FlagOverlayEnabled
+                : flags & ~HookProtocol.FlagOverlayEnabled;
+            WriteUInt32(FlagsOffset, flags);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)

@@ -36,6 +36,7 @@ public static class HookProtocol
     public const uint Version = 1;
     public const int SharedStateSize = 72;
     public const uint FlagLimiterEnabled = 1u << 0;
+    public const uint FlagOverlayEnabled = 1u << 1;
 
     public static string SharedMemoryName(int processId) => $@"Local\ResGuard.Hook.{processId}";
 }

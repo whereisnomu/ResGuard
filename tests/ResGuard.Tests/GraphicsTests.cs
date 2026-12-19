@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using ResGuard.Core.Graphics;
 using ResGuard.Core.Host;
@@ -177,6 +178,15 @@ internal static class GraphicsTests
                 using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
                 channel.TargetFps = 30;
                 channel.LimiterEnabled = true;
+                channel.OverlayEnabled = true;
+
+                Thread.Sleep(1500);
+                (IntPtr Handle, string Title)? overlay = FindWindow(target.Id, "ResGuardOverlayWindow");
+                Assert.True(overlay is not null, "The in-process overlay window should exist.");
+                Assert.True(
+                    overlay!.Value.Title.Contains("FPS", StringComparison.OrdinalIgnoreCase),
+                    $"Unexpected overlay title: {overlay.Value.Title}");
+                Console.WriteLine($"      overlay title: {overlay.Value.Title.Replace(Environment.NewLine, " | ")}");
 
                 Assert.True(target.WaitForExit(20_000), "The D3D11 renderer did not exit in time.");
                 HookStats stats = channel.Read();
@@ -295,6 +305,50 @@ internal static class GraphicsTests
                 }
             }
         });
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+#pragma warning disable CA1838 // Test-only window enumeration.
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int maxCount);
+#pragma warning restore CA1838
+
+    private static (IntPtr Handle, string Title)? FindWindow(int processId, string className)
+    {
+        (IntPtr Handle, string Title)? found = null;
+        EnumWindows((hwnd, lParam) =>
+        {
+            _ = GetWindowThreadProcessId(hwnd, out uint owner);
+            if (owner != (uint)processId)
+            {
+                return true;
+            }
+
+            var name = new StringBuilder(256);
+            _ = GetClassNameW(hwnd, name, name.Capacity);
+            if (!string.Equals(name.ToString(), className, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var title = new StringBuilder(512);
+            _ = GetWindowTextW(hwnd, title, title.Capacity);
+            found = (hwnd, title.ToString());
+            return false;
+        }, IntPtr.Zero);
+
+        return found;
     }
 
     private static void RunAntiCheatDirectory(TestRunner runner)

@@ -1228,9 +1228,17 @@ public partial class MainWindow : Window
 
         if (OverlayCheck.IsChecked == true && !antiCheatBlocked)
         {
-            running.Overlay = new OverlayWindow(running.ProcessId, running.HookChannel);
-            running.Overlay.Show();
-            Log($"Оверлей включён для '{running.DisplayName}'.");
+            if (running.HookChannel is not null)
+            {
+                running.HookChannel.OverlayEnabled = true;
+                Log($"Оверлей включён внутри процесса '{running.DisplayName}' (hook).");
+            }
+            else
+            {
+                running.Overlay = new OverlayWindow(running.ProcessId, running.HookChannel);
+                running.Overlay.Show();
+                Log($"Оверлей включён для '{running.DisplayName}' (внешний).");
+            }
         }
         else if (antiCheatBlocked)
         {
@@ -1252,6 +1260,7 @@ public partial class MainWindow : Window
             try
             {
                 running.HookChannel.LimiterEnabled = false;
+                running.HookChannel.OverlayEnabled = false;
             }
             catch (ObjectDisposedException)
             {

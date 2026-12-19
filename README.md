@@ -332,16 +332,23 @@ crash restores it. It takes effect the next time the target creates a graphics d
 
 ### Overlay
 
-The overlay is a separate click-through WPF window (`OverlayWindow`) that reads
-the hook's shared memory and the target process counters. It shows FPS/cap, VRAM
-usage and the target's CPU/RAM.
+The overlay has two implementations:
+
+- **in-process** (`native/ResGuard.Hook/src/overlay.cpp`): a topmost,
+  click-through, layered GDI window created by the injected DLL, gated by a
+  shared-memory flag. The GUI uses it whenever the GPU hook is active.
+- **external** (`OverlayWindow` in WPF): used when there is no hook, for example
+  in the CPU/RAM-only mode.
+
+Both show FPS/cap, frame time, VRAM when available, and the target's CPU/RAM.
 
 ### Honest limits
 
 - VRAM is monitored, not hard-limited: a user-mode hook cannot enforce a driver
   memory budget. The overlay shows usage against the adapter budget.
 - NVAPI is not used yet; GPU rollback currently covers registry values.
-- The overlay is external (not drawn by the hook), and the hook is DXGI-only.
+- The hook covers DXGI Present/Present1, D3D9 Present and OpenGL
+  `wglSwapBuffers`; Vulkan is not hooked yet.
 - The hook DLL stays loaded until the target exits; the limiter is disabled
   through shared memory instead of `FreeLibrary` (unloading a live hook is unsafe).
 
