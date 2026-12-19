@@ -12,9 +12,9 @@
     <Authors>whereisnomu</Authors>
     <Company>whereisnomu</Company>
     <RepositoryUrl>https://github.com/whereisnomu</RepositoryUrl>
-    <Version>1.0.2</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
     <Product>ResGuard</Product>
     <Description>Per-application resource governor for Windows</Description>
     <Copyright>Copyright (c) 2026 whereisnomu</Copyright>

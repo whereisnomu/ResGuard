@@ -11,7 +11,7 @@ GPU/FPS-хук и оверлей. Работает и с запуском, и с
 ![Windows 10/11 x64](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6)
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
 ![Hook](https://img.shields.io/badge/hook-C%2B%2B20%20%C2%B7%20DXGI%20%7C%20D3D9%20%7C%20OpenGL-00599C)
-![Tests](https://img.shields.io/badge/tests-115%2F115-brightgreen)
+![Tests](https://img.shields.io/badge/tests-125%2F125-brightgreen)
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![Author](https://img.shields.io/badge/author-whereisnomu-181717)](https://github.com/whereisnomu)
