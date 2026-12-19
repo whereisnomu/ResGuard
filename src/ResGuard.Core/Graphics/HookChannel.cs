@@ -70,7 +70,8 @@ public sealed class HookChannel : IDisposable
             state.VramUsedBytes,
             state.VramBudgetBytes,
             state.AdapterLuidLow,
-            state.AdapterLuidHigh);
+            state.AdapterLuidHigh,
+            state.Reserved);
     }
 
     public uint TargetFps

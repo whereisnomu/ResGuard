@@ -10,7 +10,8 @@ public sealed record HookStats(
     ulong VramUsedBytes,
     ulong VramBudgetBytes,
     uint AdapterLuidLow,
-    uint AdapterLuidHigh)
+    uint AdapterLuidHigh,
+    uint Diagnostics)
 {
     public double VramUsedMegabytes => VramUsedBytes / (1024.0 * 1024.0);
 

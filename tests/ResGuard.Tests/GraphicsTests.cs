@@ -255,6 +255,41 @@ internal static class GraphicsTests
             }
         });
 
+        runner.Run("graphics: Vulkan present hook installs on the loader", () =>
+        {
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
+            string renderer = Path.Combine(AppContext.BaseDirectory, "ResGuard.HookTest.exe");
+            if (!File.Exists(hookDll) || !File.Exists(renderer))
+            {
+                Console.WriteLine("      (skipped: native hook artifacts are not present)");
+                return;
+            }
+
+            using Process target = Process.Start(new ProcessStartInfo
+            {
+                FileName = renderer,
+                Arguments = "--api vulkan-probe --seconds 6",
+                UseShellExecute = false,
+            })!;
+
+            try
+            {
+                Thread.Sleep(500);
+                DllInjector.Inject(target.Id, hookDll);
+                using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
+                uint diagnostics = channel.Read().Diagnostics;
+                Console.WriteLine($"      hook diagnostics: 0x{diagnostics:X} (D3D9=1, OpenGL=2, Vulkan=4)");
+                Assert.True((diagnostics & 4) != 0, "The Vulkan hook should report installation.");
+            }
+            finally
+            {
+                if (!target.HasExited)
+                {
+                    target.Kill();
+                }
+            }
+        });
+
         runner.Run("graphics: OpenGL wglSwapBuffers hook caps FPS", () =>
         {
             string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");

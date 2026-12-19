@@ -39,6 +39,11 @@ struct InlineHookRecord {
 
 InlineHookRecord g_d3d9Record;
 InlineHookRecord g_openglRecord;
+InlineHookRecord g_vulkanRecord;
+
+constexpr uint32_t kDiagD3D9 = 1u << 0;
+constexpr uint32_t kDiagOpenGl = 1u << 1;
+constexpr uint32_t kDiagVulkan = 1u << 2;
 SharedState* g_state = nullptr;
 int64_t g_qpcFrequency = 0;
 
@@ -361,11 +366,42 @@ size_t SafeInstructionLength(const unsigned char* code) {
         return 3; // mov rax, rsp
     }
 
+    if (code[0] == 0x48 && code[1] == 0x85 && (code[2] & 0xC0) == 0xC0) {
+        return 3; // test r/m64, r64 (register form)
+    }
+
     if (code[0] == 0x90) {
         return 1; // nop
     }
 
     return 0;
+}
+
+// Follows leading jump thunks (FF 25 / 48 FF 25 / E9) to the real implementation.
+void* ResolveThunk(void* target, int depth = 0) {
+    if (target == nullptr || depth > 4) {
+        return target;
+    }
+
+    auto* code = static_cast<unsigned char*>(target);
+    if (code[0] == 0xFF && code[1] == 0x25) {
+        const int32_t displacement = *reinterpret_cast<int32_t*>(code + 2);
+        void* destination = *reinterpret_cast<void**>(code + 6 + displacement);
+        return destination != nullptr ? ResolveThunk(destination, depth + 1) : target;
+    }
+
+    if (code[0] == 0x48 && code[1] == 0xFF && code[2] == 0x25) {
+        const int32_t displacement = *reinterpret_cast<int32_t*>(code + 3);
+        void* destination = *reinterpret_cast<void**>(code + 7 + displacement);
+        return destination != nullptr ? ResolveThunk(destination, depth + 1) : target;
+    }
+
+    if (code[0] == 0xE9) {
+        const int32_t displacement = *reinterpret_cast<int32_t*>(code + 1);
+        return ResolveThunk(code + 5 + displacement, depth + 1);
+    }
+
+    return target;
 }
 
 // Reserves executable memory within the rel32 range of the target.
@@ -399,6 +435,7 @@ void* AllocateNear(void* target, size_t size) {
 
 // Refuses to patch when the prologue is not fully understood (fail closed).
 bool InstallInlineHook(void* target, void* detour, void** trampolineOut, InlineHookRecord& record) {
+    target = ResolveThunk(target);
     auto* code = static_cast<unsigned char*>(target);
 
     auto* trampoline = static_cast<unsigned char*>(
@@ -416,6 +453,13 @@ bool InstallInlineHook(void* target, void* detour, void** trampolineOut, InlineH
     while (copied < required) {
         size_t length = SafeInstructionLength(code + copied);
         if (length == 0 || copied + length > sizeof(record.original)) {
+            char refuseBuffer[200]{};
+            std::snprintf(
+                refuseBuffer, sizeof(refuseBuffer),
+                "InstallInlineHook: refused prologue at %p: %02X %02X %02X %02X %02X %02X %02X %02X",
+                static_cast<void*>(code),
+                code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7]);
+            HookLog(refuseBuffer);
             VirtualFree(trampoline, 0, MEM_RELEASE);
             if (relay != nullptr) {
                 VirtualFree(relay, 0, MEM_RELEASE);
@@ -602,6 +646,40 @@ bool InstallOpenGlHook() {
     return installed;
 }
 
+using VkQueuePresentFn = int32_t(WINAPI*)(void*, const void*);
+VkQueuePresentFn g_originalVkQueuePresent = nullptr;
+
+int32_t WINAPI VkQueuePresentDetour(void* queue, const void* presentInfo) {
+    OnFrame(nullptr);
+    return g_originalVkQueuePresent(queue, presentInfo);
+}
+
+bool InstallVulkanHook() {
+    HMODULE vulkan = GetModuleHandleW(L"vulkan-1.dll");
+    if (vulkan == nullptr) {
+        HookLog("InstallVulkanHook: vulkan-1.dll not loaded");
+        return false;
+    }
+
+    void* address = reinterpret_cast<void*>(GetProcAddress(vulkan, "vkQueuePresentKHR"));
+    if (address == nullptr) {
+        HookLog("InstallVulkanHook: vkQueuePresentKHR export missing");
+        return false;
+    }
+
+    char buffer[160]{};
+    std::snprintf(buffer, sizeof(buffer), "InstallVulkanHook: address=%p", address);
+    HookLog(buffer);
+
+    bool installed = InstallInlineHook(
+        address,
+        reinterpret_cast<void*>(&VkQueuePresentDetour),
+        reinterpret_cast<void**>(&g_originalVkQueuePresent),
+        g_vulkanRecord);
+    HookLog(installed ? "InstallVulkanHook: inline hook installed" : "InstallVulkanHook: refused");
+    return installed;
+}
+
 } // namespace
 
 bool InstallPresentHook(SharedState* state) {
@@ -678,8 +756,19 @@ bool InstallPresentHook(SharedState* state) {
 
     if (installed) {
         HookLog("InstallPresentHook: DXGI hooked");
-        InstallD3D9Hook(window);
-        InstallOpenGlHook();
+        uint32_t diagnostics = 0;
+        if (InstallD3D9Hook(window)) {
+            diagnostics |= kDiagD3D9;
+        }
+        if (InstallOpenGlHook()) {
+            diagnostics |= kDiagOpenGl;
+        }
+        if (InstallVulkanHook()) {
+            diagnostics |= kDiagVulkan;
+        }
+        InterlockedExchange(
+            reinterpret_cast<volatile LONG*>(&g_state->reserved),
+            static_cast<LONG>(diagnostics));
     }
 
     DestroyWindow(window);
@@ -695,6 +784,7 @@ void UninstallPresentHook() {
     RestoreSlot(g_present1Slot, reinterpret_cast<void*>(g_originalPresent1));
     RestoreInlineHook(g_d3d9Record);
     RestoreInlineHook(g_openglRecord);
+    RestoreInlineHook(g_vulkanRecord);
 
     g_presentSlot = nullptr;
     g_present1Slot = nullptr;
@@ -702,6 +792,7 @@ void UninstallPresentHook() {
     g_originalPresent1 = nullptr;
     g_originalPresent9 = nullptr;
     g_originalWglSwapBuffers = nullptr;
+    g_originalVkQueuePresent = nullptr;
     g_state = nullptr;
 }
 

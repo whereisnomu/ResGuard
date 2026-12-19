@@ -227,6 +227,18 @@ int RunOpenGl(HWND window, int seconds, int delaySeconds, const char* reportPath
     return 0;
 }
 
+int RunVulkanProbe(int seconds) {
+    HMODULE vulkan = LoadLibraryW(L"vulkan-1.dll");
+    if (vulkan == nullptr) {
+        std::printf("vulkan probe: loader not available\n");
+        return 1;
+    }
+
+    std::printf("api=vulkan-probe loader=%p seconds=%d\n", static_cast<void*>(vulkan), seconds);
+    Sleep(static_cast<DWORD>(seconds) * 1000);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -257,7 +269,9 @@ int main(int argc, char** argv) {
         ? RunD3D9(window, seconds, delaySeconds, reportPath)
         : api == "opengl"
             ? RunOpenGl(window, seconds, delaySeconds, reportPath)
-            : RunD3D11(window, seconds);
+            : api == "vulkan-probe"
+                ? RunVulkanProbe(seconds)
+                : RunD3D11(window, seconds);
     DestroyWindow(window);
     return result;
 }

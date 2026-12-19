@@ -283,6 +283,10 @@ target process:
   every device, so vtable patching cannot work there. The hook uses a 5-byte
   relative jump through a relay allocated near the target when possible, and
   refuses any prologue it cannot relocate safely.
+- Vulkan `vkQueuePresentKHR` when `vulkan-1.dll` is already loaded, resolving
+  the loader's jump thunks to the real implementation first. Installation is
+  reported in the shared-state diagnostics; a full Vulkan present test needs the
+  Vulkan SDK, which is not installed on the development machine.
 
 On every present it:
 
