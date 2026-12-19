@@ -532,6 +532,8 @@
                                         </StackPanel>
                                         <ListBox x:Name="GpuAdapterList" Height="64" Margin="0,6,0,0"
                                                  SelectionChanged="OnGpuAdapterSelected" />
+                                        <TextBlock Margin="0,4,0,0" Style="{StaticResource Hint}"
+                                                   Text="Выбор адаптера задаёт штатное предпочтение Windows iGPU/dGPU. Жёсткая привязка к конкретной карте или эмуляция её модели не поддерживаются." />
 
                                         <CheckBox x:Name="KillOnCloseCheck" Margin="0,12,0,0"
                                                   Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />
