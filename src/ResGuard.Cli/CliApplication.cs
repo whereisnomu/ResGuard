@@ -2,7 +2,9 @@ namespace ResGuard.Cli;
 
 internal static class CliApplication
 {
-    internal const string Version = "0.1.0-stage1";
+    internal static string Version { get; } = typeof(CliApplication).Assembly.GetName().Version is { } version
+        ? $"{version.Major}.{version.Minor}.{version.Build}"
+        : "1.0.0";
 
     public static int Run(string[] args)
     {
@@ -73,7 +75,7 @@ internal static class CliApplication
 
     private static int PrintVersionAndReturn()
     {
-        Console.WriteLine($"ResGuard {Version} · https://github.com/whereisnomu");
+        Console.WriteLine($"ResGuard {Version} | https://github.com/whereisnomu");
         return 0;
     }
 }

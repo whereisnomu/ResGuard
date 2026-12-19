@@ -5,6 +5,7 @@
     <RootNamespace>ResGuard.Gui</RootNamespace>
     <AssemblyName>ResGuard.Gui</AssemblyName>
     <StartupObject>ResGuard.Gui.App</StartupObject>
+    <ApplicationIcon>..\..\assets\resguard.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />

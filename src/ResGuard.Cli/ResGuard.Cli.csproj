@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>ResGuard.Cli</RootNamespace>
     <AssemblyName>resguard</AssemblyName>
+    <ApplicationIcon>..\..\assets\resguard.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />
