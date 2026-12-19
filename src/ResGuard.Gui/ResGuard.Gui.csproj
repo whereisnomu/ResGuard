@@ -9,6 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\ResGuard.Core\ResGuard.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\presets.json" Link="presets.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CopyNativeHook" AfterTargets="Build">
     <ItemGroup>
       <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Hook.dll"

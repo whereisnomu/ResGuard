@@ -56,6 +56,7 @@ internal static class CliApplication
         Console.WriteLine("  --working-dir <path>  Target working directory");
         Console.WriteLine("  --preset-file <path>  JSON preset catalog (default: presets.json)");
         Console.WriteLine("  --preset <name>       Apply a named preset; explicit options override it");
+        Console.WriteLine("  --perf-preset <name>  Apply a performance tier (potato, low, medium, high, ps2-emulator, retro-game)");
         Console.WriteLine("  --help                Show this help");
         Console.WriteLine();
         Console.WriteLine("Safety floors: CPU is never below 5% of one logical core; RAM is never below 512 MiB.");
@@ -70,7 +71,7 @@ internal static class CliApplication
 
     private static int PrintVersionAndReturn()
     {
-        Console.WriteLine($"ResGuard {Version}");
+        Console.WriteLine($"ResGuard {Version} · https://github.com/whereisnomu");
         return 0;
     }
 }

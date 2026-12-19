@@ -14,8 +14,8 @@
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="White" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="16" />
-            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Padding" Value="20" />
+            <Setter Property="Margin" Value="0,0,0,14" />
             <Setter Property="BorderBrush" Value="#E3E6EA" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
@@ -86,19 +86,46 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Root" CornerRadius="6,6,0,0" Padding="16,8" Margin="0,0,4,0"
+                                Background="Transparent">
+                            <ContentPresenter ContentSource="Header" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="White" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#F0F2F5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="150" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,16">
+        <Grid Grid.Row="0" Margin="0,0,0,20">
             <StackPanel>
                 <TextBlock Text="ResGuard" FontSize="26" FontWeight="Bold" />
                 <TextBlock Text="Ограничение ресурсов одного приложения" Foreground="#6B7280" Margin="0,2,0,0" />
+                <TextBlock Margin="0,2,0,0" Foreground="#6B7280">
+                    <Hyperlink NavigateUri="https://github.com/whereisnomu"
+                               RequestNavigate="OnOpenAuthor">github.com/whereisnomu</Hyperlink>
+                    <Run Text=" · ограничения создают шедевры" />
+                </TextBlock>
             </StackPanel>
             <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E8F5E9"
                     CornerRadius="12" Padding="12,4">
@@ -151,6 +178,19 @@
                     <TabControl>
                         <TabItem Header="Запуск">
                             <StackPanel Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="220" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock VerticalAlignment="Center" Text="Быстрый пресет:" />
+                                    <ComboBox x:Name="PerformancePresetBox" Grid.Column="1" Height="28"
+                                              DisplayMemberPath="Label" SelectionChanged="OnPerformancePresetChanged" />
+                                    <TextBlock x:Name="PerformancePresetHint" Grid.Column="2" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" Foreground="#6B7280" TextWrapping="Wrap" />
+                                </Grid>
+
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="120" />
@@ -287,12 +327,30 @@
 
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Text="Текущая сессия" Style="{StaticResource SectionTitle}" />
-                        <TextBlock x:Name="StatsText" Margin="0,6,0,0" Foreground="#374151"
-                                   Text="Нет активной сессии." />
+                        <TextBlock Text="Приложения в работе" Style="{StaticResource SectionTitle}" />
+                        <ListBox x:Name="SessionsList" Height="130" Margin="0,8,0,0" BorderThickness="0"
+                                 Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Stats}" Foreground="#4B5563" FontSize="12" />
+                                            <TextBlock Text="{Binding Status}" Foreground="#6B7280" FontSize="11" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Остановить" Style="{StaticResource SecondaryButton}"
+                                                VerticalAlignment="Center" Click="OnStopEntry" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="StopButton" Content="Остановить" Style="{StaticResource SecondaryButton}"
-                                    IsEnabled="False" Click="OnStop" />
+                            <Button x:Name="StopAllButton" Content="Остановить все" Style="{StaticResource SecondaryButton}"
+                                    IsEnabled="False" Click="OnStopAll" />
                             <Button Content="Копировать команду" Style="{StaticResource SecondaryButton}"
                                     Margin="8,0,0,0" Click="OnCopyCommand" />
                             <Button Content="Экспорт журнала" Style="{StaticResource SecondaryButton}"

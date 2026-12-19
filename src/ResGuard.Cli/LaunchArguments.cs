@@ -46,6 +46,8 @@ internal sealed class LaunchArguments
 
     public string? PresetName { get; private set; }
 
+    public string? PerformancePresetName { get; private set; }
+
     public bool ShowHelp { get; private set; }
 
     public static LaunchArguments Parse(string[] args)
@@ -149,6 +151,9 @@ internal sealed class LaunchArguments
                     break;
                 case "--preset":
                     parsed.PresetName = Value();
+                    break;
+                case "--perf-preset":
+                    parsed.PerformancePresetName = Value();
                     break;
                 case "--help" or "-h":
                     parsed.ShowHelp = true;

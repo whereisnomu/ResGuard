@@ -116,10 +116,22 @@ internal static class PresetTests
             Assert.Throws<InvalidDataException>(() => PresetStore.Validate(catalog));
         });
 
+        runner.Run("presets: performance tiers respect the floors", () =>
+        {
+            Assert.Throws<InvalidDataException>(() => PresetStore.ValidatePerformance(
+                new PerformancePreset { Name = "bad-cpu", Label = "Bad", CoreCount = 1, CpuPercent = 4, RamMegabytes = 512 }));
+            Assert.Throws<InvalidDataException>(() => PresetStore.ValidatePerformance(
+                new PerformancePreset { Name = "bad-ram", Label = "Bad", CoreCount = 1, CpuPercent = 50, RamMegabytes = 256 }));
+            PresetStore.ValidatePerformance(
+                new PerformancePreset { Name = "ok", Label = "Ok", CoreCount = 2, CpuPercent = 60, RamMegabytes = 1024 });
+        });
+
         runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>
         {
             PresetCatalog catalog = PresetStore.Load("presets.json");
             Assert.True(catalog.Presets.Count >= 15, $"Expected at least 15 presets, got {catalog.Presets.Count}.");
+            Assert.True(catalog.PerformancePresets.Count >= 6, $"Expected at least 6 performance tiers, got {catalog.PerformancePresets.Count}.");
+            Assert.True(catalog.FindPerformance("potato") is not null, "The potato tier should exist.");
             Assert.True(catalog.Anchor is not null, "The shipped catalog must define an anchor.");
             Assert.True(
                 catalog.Anchor!.Cpu.Contains("8945HX", StringComparison.OrdinalIgnoreCase),

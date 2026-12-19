@@ -9,6 +9,16 @@ public sealed record PresetCatalog
 
     public List<ResourcePreset> Presets { get; init; } = [];
 
+    /// <summary>Named performance tiers (potato, low, medium, ...), schema 3+.</summary>
+    public List<PerformancePreset> PerformancePresets { get; init; } = [];
+
+    public PerformancePreset? FindPerformance(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return PerformancePresets.FirstOrDefault(
+            preset => string.Equals(preset.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     public ResourcePreset? Find(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

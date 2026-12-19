@@ -7,7 +7,7 @@ namespace ResGuard.Core.Presets;
 /// <summary>Loads, validates and saves the JSON preset database.</summary>
 public static class PresetStore
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -49,10 +49,10 @@ public static class PresetStore
     {
         ArgumentNullException.ThrowIfNull(catalog);
 
-        if (catalog.SchemaVersion != CurrentSchemaVersion)
+        if (catalog.SchemaVersion is not (2 or 3))
         {
             throw new InvalidDataException(
-                $"Unsupported preset schema version {catalog.SchemaVersion}; expected {CurrentSchemaVersion}.");
+                $"Unsupported preset schema version {catalog.SchemaVersion}; expected 2 or {CurrentSchemaVersion}.");
         }
 
         if (catalog.Anchor is not null)
@@ -68,6 +68,60 @@ public static class PresetStore
             {
                 throw new InvalidDataException($"Duplicate preset name '{preset.Name}'.");
             }
+        }
+
+        var performanceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PerformancePreset preset in catalog.PerformancePresets)
+        {
+            ValidatePerformance(preset);
+            if (!performanceNames.Add(preset.Name))
+            {
+                throw new InvalidDataException($"Duplicate performance preset name '{preset.Name}'.");
+            }
+        }
+    }
+
+    public static void ValidatePerformance(PerformancePreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+
+        if (string.IsNullOrWhiteSpace(preset.Name))
+        {
+            throw new InvalidDataException("Performance preset name must not be empty.");
+        }
+
+        if (preset.CoreCount < 1)
+        {
+            throw new InvalidDataException($"Performance preset '{preset.Name}': cores must be positive.");
+        }
+
+        if (double.IsNaN(preset.CpuPercent) || preset.CpuPercent <= 0 || preset.CpuPercent > 100)
+        {
+            throw new InvalidDataException($"Performance preset '{preset.Name}': CPU percent must be in (0, 100].");
+        }
+
+        if (preset.CpuPercent / 100.0 * preset.CoreCount < LimitPolicy.MinimumCpuShareOfOneCore)
+        {
+            throw new InvalidDataException(
+                $"Performance preset '{preset.Name}': CPU is below 5% of one logical core.");
+        }
+
+        if (preset.RamMegabytes < LimitPolicy.MinimumRamMegabytes)
+        {
+            throw new InvalidDataException(
+                $"Performance preset '{preset.Name}': RAM must be at least {LimitPolicy.MinimumRamMegabytes} MB.");
+        }
+
+        if (preset.ProcessMemoryMegabytes is ulong processMemory &&
+            processMemory < LimitPolicy.MinimumRamMegabytes)
+        {
+            throw new InvalidDataException(
+                $"Performance preset '{preset.Name}': per-process memory must be at least {LimitPolicy.MinimumRamMegabytes} MB.");
+        }
+
+        if (preset.FpsLimit > 1000)
+        {
+            throw new InvalidDataException($"Performance preset '{preset.Name}': FPS limit must be 0..1000.");
         }
     }
 

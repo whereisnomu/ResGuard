@@ -150,12 +150,15 @@ internal static class LaunchCommand
     {
         ResourcePreset? preset = null;
         PresetCatalog? catalog = null;
-        if (parsed.PresetName is not null)
+        if (parsed.PresetName is not null || parsed.PerformancePresetName is not null)
         {
             string path = parsed.PresetFile ?? "presets.json";
             catalog = PresetStore.Load(path);
-            preset = catalog.Find(parsed.PresetName)
-                ?? throw new ArgumentException($"Preset '{parsed.PresetName}' was not found in '{path}'.");
+            if (parsed.PresetName is not null)
+            {
+                preset = catalog.Find(parsed.PresetName)
+                    ?? throw new ArgumentException($"Preset '{parsed.PresetName}' was not found in '{path}'.");
+            }
         }
 
         List<int>? cores = parsed.Cores;
@@ -163,6 +166,7 @@ internal static class LaunchCommand
         double? cpuPercent = parsed.CpuPercent;
         ulong? ramMegabytes = parsed.RamMegabytes;
         ulong? processMemoryMegabytes = parsed.ProcessMemoryMegabytes;
+        JobPriority? priority = parsed.Priority;
 
         if (preset is not null)
         {
@@ -194,6 +198,27 @@ internal static class LaunchCommand
 
             cpuPercent ??= recommendation.CpuPercent;
             ramMegabytes ??= recommendation.RamMegabytes;
+        }
+
+        if (parsed.PerformancePresetName is not null)
+        {
+            PerformancePreset performance = catalog!.FindPerformance(parsed.PerformancePresetName)
+                ?? throw new ArgumentException(
+                    $"Performance preset '{parsed.PerformancePresetName}' was not found.");
+
+            if (cores is null && coreCount is null)
+            {
+                int targetCores = Math.Min(performance.CoreCount, Environment.ProcessorCount);
+                cores = Enumerable.Range(0, Math.Max(1, targetCores)).ToList();
+            }
+
+            cpuPercent ??= performance.CpuPercent;
+            ramMegabytes ??= performance.RamMegabytes;
+            processMemoryMegabytes ??= performance.ProcessMemoryMegabytes;
+            priority ??= performance.Priority;
+            Console.WriteLine(
+                $"Perf preset       : {performance.Label} -> " +
+                $"{performance.CoreCount} core(s), CPU {performance.CpuPercent:0.##}%, RAM {performance.RamMegabytes} MB");
         }
 
         if (parsed.Auto &&
@@ -267,7 +292,7 @@ internal static class LaunchCommand
             KillOnJobClose = parsed.KillOnClose,
             CreateNewConsole = parsed.NewConsole,
             WorkingDirectory = parsed.WorkingDirectory,
-            Priority = parsed.Priority,
+            Priority = priority,
         };
     }
 

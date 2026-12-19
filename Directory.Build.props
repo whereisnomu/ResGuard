@@ -9,5 +9,8 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <Deterministic>true</Deterministic>
+    <Authors>whereisnomu</Authors>
+    <Company>whereisnomu</Company>
+    <RepositoryUrl>https://github.com/whereisnomu</RepositoryUrl>
   </PropertyGroup>
 </Project>

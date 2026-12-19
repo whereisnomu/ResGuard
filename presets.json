@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "anchor": {
     "cpu": "AMD Ryzen 9 8945HX",
     "resGuardScore": 460.78,
@@ -8,6 +8,74 @@
     "source": "ResGuard CpuCalibrator run on the development machine; PassMark single-thread value from cpubenchmark.net (retrieved 2026-12-19)",
     "uncertaintyFraction": 0.15
   },
+  "performancePresets": [
+    {
+      "name": "potato",
+      "label": "Potato",
+      "description": "Совсем слабое железо или фоновая задача",
+      "coreCount": 1,
+      "cpuPercent": 40,
+      "ramMegabytes": 512,
+      "priority": "idle",
+      "fpsLimit": 30,
+      "hookEnabled": false
+    },
+    {
+      "name": "low",
+      "label": "Low",
+      "description": "Старый офисный ПК / нетбук",
+      "coreCount": 2,
+      "cpuPercent": 60,
+      "ramMegabytes": 1024,
+      "priority": "belowNormal",
+      "fpsLimit": 30,
+      "hookEnabled": false
+    },
+    {
+      "name": "medium",
+      "label": "Medium",
+      "description": "Средний ноутбук",
+      "coreCount": 4,
+      "cpuPercent": 80,
+      "ramMegabytes": 2048,
+      "priority": "normal",
+      "fpsLimit": 60,
+      "hookEnabled": true
+    },
+    {
+      "name": "high",
+      "label": "High",
+      "description": "Современная машина",
+      "coreCount": 8,
+      "cpuPercent": 90,
+      "ramMegabytes": 4096,
+      "priority": "aboveNormal",
+      "fpsLimit": 120,
+      "hookEnabled": true
+    },
+    {
+      "name": "ps2-emulator",
+      "label": "PS2 Emulator",
+      "description": "PCSX2 и подобные: важнее CPU, FPS не ограничиваем",
+      "coreCount": 2,
+      "cpuPercent": 90,
+      "ramMegabytes": 2048,
+      "priority": "aboveNormal",
+      "fpsLimit": 0,
+      "hookEnabled": false
+    },
+    {
+      "name": "retro-game",
+      "label": "Retro Game",
+      "description": "Старые игры (D3D9/OpenGL): CPU/RAM без FPS-хука",
+      "coreCount": 2,
+      "cpuPercent": 80,
+      "ramMegabytes": 1024,
+      "priority": "normal",
+      "fpsLimit": 0,
+      "hookEnabled": false
+    }
+  ],
   "presets": [
     {
       "name": "intel-celeron-n3060-2c2t",

@@ -68,9 +68,11 @@ internal static class CommandLineTests
             [
                 @"C:\x.exe", "--dry-run", "--monitor", "--json", "--quiet",
                 "--timeout", "30", "--process-memory-mb", "768", "--stats-interval", "2",
+                "--perf-preset", "potato",
             ]);
 
             Assert.True(parsed.DryRun && parsed.Monitor && parsed.Json && parsed.Quiet, "Boolean flags should be set.");
+            Assert.Equal("potato", parsed.PerformancePresetName);
             Assert.Equal(30, parsed.TimeoutSeconds!.Value);
             Assert.Equal(768UL, parsed.ProcessMemoryMegabytes!.Value);
             Assert.Equal(2, parsed.StatsIntervalSeconds!.Value);

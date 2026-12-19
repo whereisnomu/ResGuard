@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -6,12 +7,14 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ResGuard.Core.Graphics;
 using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
+using ResGuard.Core.Presets;
 using ResGuard.Core.Profiles;
 using ResGuard.Core.Software;
 using ResGuard.Core.Validation;
@@ -37,24 +40,21 @@ public partial class MainWindow : Window
     private MemoryStatus? _memoryStatus;
     private PeArchitecture _targetArchitecture = PeArchitecture.Unknown;
     private SoftwareInfo? _detected;
-    private LaunchSession? _session;
-    private HookChannel? _hookChannel;
-    private OverlayWindow? _overlay;
-    private RegistryValueSnapshot? _gpuSnapshot;
-    private TimeSpan _lastStatsCpu;
-    private DateTime _lastStatsSample;
-    private bool _gpuApplied;
+    private readonly ObservableCollection<RunningSession> _sessions = [];
     private bool _suppressCategoryChange;
     private bool _suppressProfileSelection;
+    private bool _suppressPresetChange;
 
     public MainWindow()
     {
         InitializeComponent();
+        SessionsList.ItemsSource = _sessions;
 
         BuildCoreCheckBoxes();
         ConfigureSliders();
         ConfigureGpuChoices();
         ConfigureCategoryBox();
+        ConfigurePerformancePresets();
         TargetBox.LostFocus += OnTargetLostFocus;
         RefreshProcesses();
         RefreshProfiles();
@@ -318,8 +318,63 @@ public partial class MainWindow : Window
         _suppressCategoryChange = false;
     }
 
-    private void OnCategoryChanged(object sender, SelectionChangedEventArgs e)
+    private void ConfigurePerformancePresets()
     {
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "presets.json");
+            if (!File.Exists(path))
+            {
+                path = "presets.json";
+            }
+
+            if (!File.Exists(path))
+            {
+                Log("Пресеты производительности: presets.json не найден.");
+                return;
+            }
+
+            PresetCatalog catalog = PresetStore.Load(path);
+            _suppressPresetChange = true;
+            PerformancePresetBox.ItemsSource = catalog.PerformancePresets;
+            PerformancePresetBox.SelectedIndex = -1;
+            _suppressPresetChange = false;
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException)
+        {
+            Log($"Пресеты производительности не загружены: {ex.Message}");
+        }
+    }
+
+    private void OnPerformancePresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressPresetChange || PerformancePresetBox.SelectedItem is not PerformancePreset preset)
+        {
+            return;
+        }
+
+        int cores = Math.Min(preset.CoreCount, Environment.ProcessorCount);
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = (int)checkBox.Tag < cores;
+        }
+
+        CpuSlider.Value = Math.Clamp(preset.CpuPercent, CpuSlider.Minimum, CpuSlider.Maximum);
+        RamSlider.Value = Math.Clamp((double)preset.RamMegabytes, RamSlider.Minimum, RamSlider.Maximum);
+        PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, preset.Priority));
+        FpsSlider.Value = Math.Clamp(preset.FpsLimit, 0, FpsSlider.Maximum);
+        HookCheck.IsChecked = preset.HookEnabled;
+        PerformancePresetHint.Text = preset.Description ?? string.Empty;
+        Log(
+            $"Пресет '{preset.Label}': {cores} ядр., CPU {preset.CpuPercent.ToString(CultureInfo.InvariantCulture)}%, " +
+            $"RAM {preset.RamMegabytes.ToString(CultureInfo.InvariantCulture)} МБ.");
+    }
+
+    private void OnCategoryChanged(object sender, SelectionChangedEventArgs e)    {
         if (_suppressCategoryChange || CategoryBox.SelectedIndex < 0)
         {
             return;
@@ -354,8 +409,13 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- launch
 
-    private void OnBrowse(object sender, RoutedEventArgs e)
+    private void OnOpenAuthor(object sender, RequestNavigateEventArgs e)
     {
+        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        e.Handled = true;
+    }
+
+    private void OnBrowse(object sender, RoutedEventArgs e)    {
         var dialog = new OpenFileDialog
         {
             Title = "Выберите целевой .exe",
@@ -401,11 +461,6 @@ public partial class MainWindow : Window
 
     private void OnStart(object sender, RoutedEventArgs e)
     {
-        if (_session is not null)
-        {
-            return;
-        }
-
         try
         {
             if (HookCheck.IsChecked == true && _targetArchitecture != PeArchitecture.X64)
@@ -421,18 +476,21 @@ public partial class MainWindow : Window
                 $"приоритет {(plan.Priority is JobPriority priority ? JobPriorityMap.ToCliValue(priority) : "не менять")}.");
 
             LaunchSession session = LaunchSession.Start(plan);
-            _session = session;
+            var running = new RunningSession
+            {
+                Session = session,
+                ExecutablePath = plan.Options.ExecutablePath,
+            };
+            _sessions.Add(running);
+            UpdateSessionsUi();
             SaveProfile(plan);
-            StartButton.IsEnabled = false;
-            AttachButton.IsEnabled = false;
-            StopButton.IsEnabled = true;
-            StatusText.Text = $"Работает: PID {session.ProcessId} · watchdog {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}";
-            Log($"Запущено: PID {session.ProcessId}, Job '{session.JobName}', watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
+            StatusText.Text = $"Работает: {_sessions.Count} прил.";
+            Log($"Запущено: '{running.DisplayName}' PID {session.ProcessId}, Job '{session.JobName}', watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Watchdog активен: при зависании или падении ResGuard цель будет завершена, лимиты освобождены.");
 
             try
             {
-                StartGraphics(session, plan.Options.ExecutablePath);
+                StartGraphics(running, plan.Options.ExecutablePath);
             }
             catch (Exception ex) when (ex is
                 ArgumentException or
@@ -447,7 +505,7 @@ public partial class MainWindow : Window
                 MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
-            _ = WaitForExitAsync(session);
+            _ = WaitForExitAsync(running);
         }
         catch (Exception ex) when (ex is
             ArgumentException or
@@ -462,9 +520,59 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnStop(object sender, RoutedEventArgs e)
+    private void OnStopAll(object sender, RoutedEventArgs e) => StopAll();
+
+    private void OnStopEntry(object sender, RoutedEventArgs e)
     {
-        CleanupSession(terminateTarget: KillOnCloseCheck.IsChecked == true);
+        if ((sender as FrameworkElement)?.DataContext is RunningSession running)
+        {
+            StopSession(running, terminate: KillOnCloseCheck.IsChecked == true);
+        }
+    }
+
+    private void StopAll(bool? terminateOverride = null)
+    {
+        bool terminate = terminateOverride ?? KillOnCloseCheck.IsChecked == true;
+        foreach (RunningSession running in _sessions.ToList())
+        {
+            StopSession(running, terminate);
+        }
+    }
+
+    private void StopSession(RunningSession running, bool terminate)
+    {
+        if (!_sessions.Remove(running))
+        {
+            return;
+        }
+
+        StopGraphics(running);
+        try
+        {
+            running.Session.Stop(terminate);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Log($"Очистка: {ex.Message}");
+        }
+        finally
+        {
+            running.Session.Dispose();
+        }
+
+        UpdateSessionsUi();
+        Log(terminate
+            ? $"'{running.DisplayName}' остановлено."
+            : $"'{running.DisplayName}': лимиты сняты, приложение продолжает работу.");
+    }
+
+    private void UpdateSessionsUi()
+    {
+        StopAllButton.IsEnabled = _sessions.Count > 0;
+        if (_sessions.Count == 0)
+        {
+            StatusText.Text = "Готово";
+        }
     }
 
     // ---------------------------------------------------------------- attach
@@ -481,11 +589,6 @@ public partial class MainWindow : Window
 
     private void OnAttach(object sender, RoutedEventArgs e)
     {
-        if (_session is not null)
-        {
-            return;
-        }
-
         if (ProcessBox.SelectedItem is not ProcessChoice choice)
         {
             MessageBox.Show(this, "Выберите процесс.", "ResGuard", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -496,12 +599,14 @@ public partial class MainWindow : Window
         {
             LaunchOptions options = BuildOptions(string.Empty);
             LaunchSession session = LaunchSession.Attach(choice.ProcessId, options);
-
-            _session = session;
-            StartButton.IsEnabled = false;
-            AttachButton.IsEnabled = false;
-            StopButton.IsEnabled = true;
-            StatusText.Text = $"Присоединено: PID {session.ProcessId} · watchdog {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}";
+            var running = new RunningSession
+            {
+                Session = session,
+                ExecutablePath = session.ExecutablePath,
+            };
+            _sessions.Add(running);
+            UpdateSessionsUi();
+            StatusText.Text = $"Присоединено: {_sessions.Count} прил.";
             Log($"Присоединено к PID {session.ProcessId}: {session.ExecutablePath}. Watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Существующие дочерние процессы не входят в Job; новые наследуют лимиты.");
             if (HookCheck.IsChecked == true || OverlayCheck.IsChecked == true || GpuPreferenceBox.SelectedIndex != 0)
@@ -511,7 +616,7 @@ public partial class MainWindow : Window
 
             LaunchPlan displayPlan = LaunchPlan.Create(options with { ExecutablePath = session.ExecutablePath });
             SaveProfile(displayPlan);
-            _ = WaitForExitAsync(session);
+            _ = WaitForExitAsync(running);
         }
         catch (Exception ex) when (ex is
             ArgumentException or
@@ -692,64 +797,59 @@ public partial class MainWindow : Window
 
     private void UpdateLiveStats()
     {
-        LaunchSession? session = _session;
-        if (session is null || session.IsStopped)
+        foreach (RunningSession running in _sessions.ToList())
         {
-            StatsText.Text = "Нет активной сессии.";
-            _lastStatsSample = default;
-            return;
-        }
-
-        try
-        {
-            using Process process = Process.GetProcessById(session.ProcessId);
-            DateTime now = DateTime.UtcNow;
-            TimeSpan cpu = process.TotalProcessorTime;
-            double cpuPercent = 0;
-            if (_lastStatsSample != default)
+            try
             {
-                double elapsedMs = (now - _lastStatsSample).TotalMilliseconds;
-                if (elapsedMs > 0)
+                using Process process = Process.GetProcessById(running.ProcessId);
+                DateTime now = DateTime.UtcNow;
+                TimeSpan cpu = process.TotalProcessorTime;
+                double cpuPercent = 0;
+                if (running.LastSample != default)
                 {
-                    cpuPercent = (cpu - _lastStatsCpu).TotalMilliseconds / elapsedMs / Environment.ProcessorCount * 100.0;
+                    double elapsedMs = (now - running.LastSample).TotalMilliseconds;
+                    if (elapsedMs > 0)
+                    {
+                        cpuPercent = (cpu - running.LastCpu).TotalMilliseconds / elapsedMs / Environment.ProcessorCount * 100.0;
+                    }
                 }
+
+                running.LastCpu = cpu;
+                running.LastSample = now;
+
+                JobSnapshot snapshot = running.Session.Snapshot();
+                string fps = string.Empty;
+                if (running.HookChannel is not null)
+                {
+                    try
+                    {
+                        fps = $" · FPS {running.HookChannel.Read().MeasuredFps:0.0}";
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                }
+
+                running.Stats =
+                    $"PID {running.ProcessId} · CPU {cpuPercent:0.0}% · RAM {process.WorkingSet64 / (1024.0 * 1024.0):0} MB · " +
+                    $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{fps}";
             }
-
-            _lastStatsCpu = cpu;
-            _lastStatsSample = now;
-
-            JobSnapshot snapshot = session.Snapshot();
-            string fps = string.Empty;
-            if (_hookChannel is not null)
+            catch (ArgumentException)
             {
-                try
-                {
-                    fps = $" · FPS {_hookChannel.Read().MeasuredFps:0.0}";
-                }
-                catch (ObjectDisposedException)
-                {
-                }
+                running.Stats = "Процесс завершён";
             }
-
-            StatsText.Text =
-                $"CPU {cpuPercent:0.0}% · RAM {process.WorkingSet64 / (1024.0 * 1024.0):0} MB · " +
-                $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{fps}";
-        }
-        catch (ArgumentException)
-        {
-            StatsText.Text = string.Empty;
-        }
-        catch (InvalidOperationException)
-        {
-            StatsText.Text = string.Empty;
+            catch (InvalidOperationException)
+            {
+                running.Stats = "Процесс завершён";
+            }
         }
     }
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && StopButton.IsEnabled)
+        if (e.Key == Key.Escape && StopAllButton.IsEnabled)
         {
-            OnStop(this, new RoutedEventArgs());
+            StopAll();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && StartButton.IsEnabled)
@@ -842,8 +942,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task WaitForExitAsync(LaunchSession session)
+    private async Task WaitForExitAsync(RunningSession running)
     {
+        LaunchSession session = running.Session;
         bool watchdogWarned = false;
         while (!session.IsStopped)
         {
@@ -857,7 +958,7 @@ public partial class MainWindow : Window
                 if (!watchdogWarned && !session.IsWatchdogRunning)
                 {
                     watchdogWarned = true;
-                    Log("ВНИМАНИЕ: watchdog завершился, пока цель ещё работает.");
+                    Log($"ВНИМАНИЕ: watchdog для '{running.DisplayName}' завершился, пока цель ещё работает.");
                 }
             }
             catch (ObjectDisposedException)
@@ -875,52 +976,19 @@ public partial class MainWindow : Window
 
         await Dispatcher.InvokeAsync(() =>
         {
-            if (!ReferenceEquals(_session, session))
+            if (!_sessions.Contains(running))
             {
                 return;
             }
 
-            Log($"Цель завершилась с кодом {session.ExitCode}.");
-            CleanupSession(terminateTarget: false);
+            Log($"'{running.DisplayName}' завершилось с кодом {session.ExitCode}.");
+            StopSession(running, terminate: false);
         });
-    }
-
-    private void CleanupSession(bool terminateTarget)
-    {
-        LaunchSession? session = _session;
-        _session = null;
-        if (session is null)
-        {
-            return;
-        }
-
-        StopGraphics();
-
-        try
-        {
-            session.Stop(terminateTarget);
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            Log($"Очистка: {ex.Message}");
-        }
-        finally
-        {
-            session.Dispose();
-        }
-
-        StartButton.IsEnabled = true;
-        AttachButton.IsEnabled = true;
-        StopButton.IsEnabled = false;
-        StatusText.Text = "Готово";
-        Log(terminateTarget
-            ? "Цель завершена."
-            : "Лимиты сняты; цель (если ещё жива) продолжает работу.");
     }
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (_session is null)
+        if (_sessions.Count == 0)
         {
             return;
         }
@@ -930,7 +998,7 @@ public partial class MainWindow : Window
         {
             MessageBoxResult answer = MessageBox.Show(
                 this,
-                "Цель продолжит работу без лимитов. Закрыть ResGuard?",
+                "Приложения продолжат работу без лимитов. Закрыть ResGuard?",
                 "ResGuard",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -942,33 +1010,33 @@ public partial class MainWindow : Window
             }
         }
 
-        CleanupSession(terminateTarget: kill);
+        StopAll(kill);
     }
 
     // ---------------------------------------------------------------- graphics
 
-    private void StartGraphics(LaunchSession session, string targetPath)
+    private void StartGraphics(RunningSession running, string targetPath)
     {
         GpuPreference preference = (GpuPreference)GpuPreferenceBox.SelectedIndex;
         if (preference != GpuPreference.SystemDefault)
         {
             RegistryValueSnapshot snapshot = UserGpuPreferences.Capture(targetPath);
-            session.AppendJournal(snapshot);
+            running.Session.AppendJournal(snapshot);
             UserGpuPreferences.Apply(targetPath, preference);
-            _gpuSnapshot = snapshot;
-            _gpuApplied = true;
-            Log($"GPU preference -> {preference} (watchdog восстановит при сбое).");
+            running.GpuSnapshot = snapshot;
+            running.GpuApplied = true;
+            Log($"GPU preference -> {preference} для '{running.DisplayName}' (watchdog восстановит при сбое).");
         }
 
         bool antiCheatBlocked = false;
         if (HookCheck.IsChecked == true)
         {
-            AntiCheatReport live = AntiCheatDetector.Inspect(session.ProcessId);
+            AntiCheatReport live = AntiCheatDetector.Inspect(running.ProcessId);
             AntiCheatReport disk = AntiCheatDetector.InspectDirectory(targetPath);
             if (live.IsProtected || live.InspectionFailed || disk.IsProtected || disk.InspectionFailed)
             {
                 string reason = live.IsProtected || live.InspectionFailed ? live.Reason : disk.Reason;
-                Log($"DLL-инъекция отключена: {reason}. Режим «Только CPU/RAM».");
+                Log($"DLL-инъекция отключена для '{running.DisplayName}': {reason}. Режим «Только CPU/RAM».");
                 HookCheck.IsChecked = false;
                 antiCheatBlocked = true;
             }
@@ -977,25 +1045,25 @@ public partial class MainWindow : Window
                 string hookDll = HookLocator.Find()
                     ?? throw new FileNotFoundException(
                         "ResGuard.Hook.dll не найден. Соберите native-часть: scripts\\build-native.ps1.");
-                IntPtr module = DllInjector.Inject(session.ProcessId, hookDll);
-                _hookChannel = HookChannel.Open(session.ProcessId, TimeSpan.FromSeconds(10));
-                HookStats stats = _hookChannel.Read();
+                IntPtr module = DllInjector.Inject(running.ProcessId, hookDll);
+                running.HookChannel = HookChannel.Open(running.ProcessId, TimeSpan.FromSeconds(10));
+                HookStats stats = running.HookChannel.Read();
                 if (stats.Status != HookStatus.Ready)
                 {
                     throw new InvalidOperationException($"Hook status: {stats.Status}.");
                 }
 
-                _hookChannel.TargetFps = (uint)Math.Round(FpsSlider.Value);
-                _hookChannel.LimiterEnabled = true;
-                Log($"Hook DLL загружена (base 0x{module.ToInt64():X}); FPS cap = {_hookChannel.TargetFps}.");
+                running.HookChannel.TargetFps = (uint)Math.Round(FpsSlider.Value);
+                running.HookChannel.LimiterEnabled = true;
+                Log($"Hook DLL загружена в '{running.DisplayName}' (base 0x{module.ToInt64():X}); FPS cap = {running.HookChannel.TargetFps}.");
             }
         }
 
         if (OverlayCheck.IsChecked == true && !antiCheatBlocked)
         {
-            _overlay = new OverlayWindow(session.ProcessId, _hookChannel);
-            _overlay.Show();
-            Log("Оверлей включён.");
+            running.Overlay = new OverlayWindow(running.ProcessId, running.HookChannel);
+            running.Overlay.Show();
+            Log($"Оверлей включён для '{running.DisplayName}'.");
         }
         else if (antiCheatBlocked)
         {
@@ -1004,34 +1072,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopGraphics()
+    private void StopGraphics(RunningSession running)
     {
-        if (_overlay is not null)
+        if (running.Overlay is not null)
         {
-            _overlay.Close();
-            _overlay = null;
+            running.Overlay.Close();
+            running.Overlay = null;
         }
 
-        if (_hookChannel is not null)
+        if (running.HookChannel is not null)
         {
             try
             {
-                _hookChannel.LimiterEnabled = false;
+                running.HookChannel.LimiterEnabled = false;
             }
             catch (ObjectDisposedException)
             {
             }
 
-            _hookChannel.Dispose();
-            _hookChannel = null;
+            running.HookChannel.Dispose();
+            running.HookChannel = null;
         }
 
-        if (_gpuApplied && _gpuSnapshot is not null)
+        if (running.GpuApplied && running.GpuSnapshot is not null)
         {
             try
             {
-                _gpuSnapshot.Restore();
-                Log("GPU preference восстановлен.");
+                running.GpuSnapshot.Restore();
+                Log($"GPU preference восстановлен для '{running.DisplayName}'.");
             }
             catch (Exception ex) when (ex is
                 IOException or
@@ -1042,8 +1110,8 @@ public partial class MainWindow : Window
                 Log($"GPU restore: {ex.Message}");
             }
 
-            _gpuApplied = false;
-            _gpuSnapshot = null;
+            running.GpuApplied = false;
+            running.GpuSnapshot = null;
         }
     }
 
@@ -1348,5 +1416,53 @@ public partial class MainWindow : Window
     {
         LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
         LogBox.ScrollToEnd();
+    }
+
+    private sealed class RunningSession : INotifyPropertyChanged
+    {
+        private string _status = "Работает";
+        private string _stats = "Ожидание статистики...";
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public required LaunchSession Session { get; init; }
+
+        public required string ExecutablePath { get; init; }
+
+        public HookChannel? HookChannel { get; set; }
+
+        public OverlayWindow? Overlay { get; set; }
+
+        public RegistryValueSnapshot? GpuSnapshot { get; set; }
+
+        public bool GpuApplied { get; set; }
+
+        public TimeSpan LastCpu { get; set; }
+
+        public DateTime LastSample { get; set; }
+
+        public int ProcessId => Session.ProcessId;
+
+        public string DisplayName => Path.GetFileName(ExecutablePath);
+
+        public string Status
+        {
+            get => _status;
+            set
+            {
+                _status = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
+            }
+        }
+
+        public string Stats
+        {
+            get => _stats;
+            set
+            {
+                _stats = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Stats)));
+            }
+        }
     }
 }

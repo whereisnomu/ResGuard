@@ -2,6 +2,8 @@
 
 Windows resource governor for CPU, RAM and (later) GPU limits.
 
+Author: [whereisnomu](https://github.com/whereisnomu)
+
 | Stage | Scope | Status |
 | --- | --- | --- |
 | 1 | CLI + Windows Job Objects core | implemented |
@@ -223,6 +225,11 @@ Explicit measured ranges (`minCpuScore`/`maxCpuScore` with `dataQuality: measure
 override the estimate. The score is relative to this build, so the shipped ranges are
 estimates until `resguard calibrate` runs on each machine.
 
+Performance tiers (`performancePresets`, schema 3) are named limit bundles
+independent of the CPU model: `potato`, `low`, `medium`, `high`, `ps2-emulator`
+and `retro-game`. Apply one with `--perf-preset <name>` or the "Быстрый пресет"
+selector in the GUI.
+
 ## Stage 3: GUI, shortcuts, watchdog
 
 ```powershell
@@ -360,6 +367,9 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
 - GUI extras: saved-profile picker with delete, process-name filter, a live
   CPU/RAM/process/FPS line, Ctrl+Enter to start, Esc to stop, "copy CLI command"
   and log export.
+- The GUI runs several applications at once: every Start/Attach adds a row with
+  its own Job Object, watchdog and optional hook; rows stop individually or all
+  at once.
 
 ## CLI automation
 
@@ -374,6 +384,7 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
 | `--stats-interval <s>` | print live job statistics every s seconds |
 | `--process-memory-mb <mb>` | per-process memory limit (minimum 512) |
 | `--auto` | apply software-category defaults when no limit is given |
+| `--perf-preset <name>` | apply a performance tier (potato, low, medium, high, ps2-emulator, retro-game) |
 | `--priority <level>` | job priority class |
 
 `resguard version` prints the build version and
