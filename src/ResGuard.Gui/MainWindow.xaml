@@ -726,7 +726,11 @@
 
         <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Журнал" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Журнал" Style="{StaticResource SectionTitle}" />
+                    <Button Content="Очистить" Style="{StaticResource SecondaryButton}" Padding="8,2"
+                            Margin="12,0,0,0" Click="OnClearLog" />
+                </StackPanel>
                 <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                          FontFamily="Consolas" FontSize="12"

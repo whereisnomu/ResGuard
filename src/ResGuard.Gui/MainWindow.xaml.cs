@@ -409,7 +409,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            HashSet<int> selected = ParseCoreList(CoreFilterBox.Text, Environment.ProcessorCount);
+            HashSet<int> selected = CoreSelection.Parse(CoreFilterBox.Text, Environment.ProcessorCount).ToHashSet();
             foreach (CheckBox checkBox in _coreCheckBoxes)
             {
                 checkBox.IsChecked = selected.Contains((int)checkBox.Tag);
@@ -989,6 +989,8 @@ public partial class MainWindow : Window
 
     private void OnStopAll(object sender, RoutedEventArgs e) => StopAll();
 
+    private void OnClearLog(object sender, RoutedEventArgs e) => LogBox.Clear();
+
     private void OnResetSettings(object sender, RoutedEventArgs e)
     {
         int defaults = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
@@ -1188,14 +1190,9 @@ public partial class MainWindow : Window
 
         string filter = ProcessFilterBox.Text.Trim();
         int? selected = (ProcessBox.SelectedItem as ProcessChoice)?.ProcessId;
-        string[] tokens = filter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        List<ProcessChoice> filtered = tokens.Length == 0
-            ? _allProcessChoices
-            : _allProcessChoices
-                .Where(choice => tokens.All(token =>
-                    choice.Name.Contains(token, StringComparison.OrdinalIgnoreCase) ||
-                    (choice.Title?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false)))
-                .ToList();
+        List<ProcessChoice> filtered = _allProcessChoices
+            .Where(choice => ProcessSearch.Matches(choice.Name, choice.Title, filter))
+            .ToList();
 
         ProcessBox.ItemsSource = filtered;
         if (selected is int pid)
@@ -2120,7 +2117,7 @@ public partial class MainWindow : Window
 
     private void Log(string message)
     {
-        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
         LogBox.ScrollToEnd();
     }
 
