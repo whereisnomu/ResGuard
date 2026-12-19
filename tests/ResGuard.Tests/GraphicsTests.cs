@@ -41,12 +41,17 @@ internal static class GraphicsTests
             view.Write(0, ref state);
 
             using HookChannel channel = HookChannel.Open(fakePid, TimeSpan.FromSeconds(2));
+            Assert.Equal(0u, channel.TargetFps);
+            Assert.True(!channel.LimiterEnabled && !channel.OverlayEnabled, "Flags default to off.");
+
             channel.TargetFps = 60;
             channel.LimiterEnabled = true;
+            channel.OverlayEnabled = true;
 
             HookStats stats = channel.Read();
             Assert.Equal(60u, stats.TargetFps);
             Assert.True(stats.LimiterEnabled, "The limiter flag should be set.");
+            Assert.True(stats.OverlayEnabled, "The overlay flag should be set.");
             Assert.Equal(HookStatus.Ready, stats.Status);
 
             channel.LimiterEnabled = false;
@@ -62,6 +67,13 @@ internal static class GraphicsTests
             Assert.Equal(0x7u, packed & OverlayStyle.DiagnosticsMask, "Diagnostics must survive packing.");
             Assert.Equal(180u, OverlayStyle.Opacity(packed));
             Assert.Equal(3u, OverlayStyle.Corner(packed));
+
+            channel.TargetFps = uint.MaxValue;
+            Assert.Equal(uint.MaxValue, channel.TargetFps);
+            channel.OverlayOpacity = 300;
+            Assert.Equal(44u, channel.OverlayOpacity);
+            channel.OverlayCorner = 7;
+            Assert.Equal(3u, channel.OverlayCorner);
         });
 
         runner.Run("graphics: GPU preference is written, read and restored", () =>

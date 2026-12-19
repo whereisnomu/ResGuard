@@ -65,6 +65,7 @@ public sealed class HookChannel : IDisposable
         return new HookStats(
             (HookStatus)state.Status,
             (state.Flags & HookProtocol.FlagLimiterEnabled) != 0,
+            (state.Flags & HookProtocol.FlagOverlayEnabled) != 0,
             state.TargetFps,
             state.MeasuredFpsX100 / 100.0,
             state.FrameCount,

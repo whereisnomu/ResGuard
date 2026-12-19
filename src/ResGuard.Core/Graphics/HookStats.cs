@@ -4,6 +4,7 @@ namespace ResGuard.Core.Graphics;
 public sealed record HookStats(
     HookStatus Status,
     bool LimiterEnabled,
+    bool OverlayEnabled,
     uint TargetFps,
     double MeasuredFps,
     ulong FrameCount,
