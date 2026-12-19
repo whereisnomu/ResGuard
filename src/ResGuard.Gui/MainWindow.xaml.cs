@@ -429,52 +429,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static HashSet<int> ParseCoreList(string text, int total)
-    {
-        var selected = new HashSet<int>();
-        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            int dash = part.IndexOf('-');
-            if (dash > 0)
-            {
-                int start = ParseCoreIndex(part[..dash]);
-                int end = ParseCoreIndex(part[(dash + 1)..]);
-                if (start > end)
-                {
-                    throw new ArgumentException($"Неверный диапазон '{part}'.");
-                }
-
-                for (int core = start; core <= end; core++)
-                {
-                    selected.Add(core);
-                }
-            }
-            else
-            {
-                selected.Add(ParseCoreIndex(part));
-            }
-        }
-
-        if (selected.Count == 0)
-        {
-            throw new ArgumentException("Фильтр ядер пуст.");
-        }
-
-        int invalid = selected.FirstOrDefault(core => core < 0 || core >= total, int.MinValue);
-        if (invalid != int.MinValue)
-        {
-            throw new ArgumentException($"Ядро {invalid} вне диапазона 0..{total - 1}.");
-        }
-
-        return selected;
-    }
-
-    private static int ParseCoreIndex(string text)
-    {
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
-            ? value
-            : throw new ArgumentException($"'{text}' не является числом.");
-    }
+    // Core-list parsing moved to ResGuard.Core.Launch.CoreSelection.
 
     private static string DescribeAdapters(IReadOnlyList<GpuAdapter> adapters, GpuAdapterClass adapterClass)
     {
@@ -648,14 +603,7 @@ public partial class MainWindow : Window
 
     private void OnGpuEraChanged(object sender, SelectionChangedEventArgs e) => RefreshHardwarePresets();
 
-    private string SelectedGpuEraToken => GpuEraBox?.SelectedIndex switch
-    {
-        1 => "GeForce",
-        2 => "Radeon",
-        3 => "Intel",
-        4 => "Vega",
-        _ => string.Empty,
-    };
+    private string SelectedGpuEraToken => GpuEraFilter.Token(GpuEraBox?.SelectedIndex ?? 0);
 
     private void OnHardwarePresetSelected(object sender, SelectionChangedEventArgs e)
     {

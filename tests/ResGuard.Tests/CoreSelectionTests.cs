@@ -32,5 +32,15 @@ internal static class CoreSelectionTests
             Assert.True(!ProcessSearch.Matches("chrome", null, "firefox"), "Unknown tokens must not match.");
             Assert.True(!ProcessSearch.Matches("FL64", "FL Studio 2026", "FL 2025"), "All tokens must match.");
         });
+
+        runner.Run("GPU era filter: maps selector indices to tokens", () =>
+        {
+            Assert.Equal("GeForce", GpuEraFilter.Token(1));
+            Assert.Equal("Radeon", GpuEraFilter.Token(2));
+            Assert.Equal("Intel", GpuEraFilter.Token(3));
+            Assert.Equal("Vega", GpuEraFilter.Token(4));
+            Assert.Equal(string.Empty, GpuEraFilter.Token(0));
+            Assert.Equal(string.Empty, GpuEraFilter.Token(99));
+        });
     }
 }
