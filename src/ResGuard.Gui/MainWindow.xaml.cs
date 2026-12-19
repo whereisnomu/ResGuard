@@ -189,6 +189,47 @@ public partial class MainWindow : Window
 
     private void OnCoreSelectionChanged(object sender, RoutedEventArgs e) => UpdateCoreSummary();
 
+    private void OnPreviewChanged(object sender, RoutedEventArgs e) => UpdatePreview();
+
+    private void OnPreviewSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
+
+    /// <summary>Live summary of the effective limits under the current controls.</summary>
+    private void UpdatePreview()
+    {
+        if (PreviewText is null || CpuSlider is null || RamSlider is null || MonitorOnlyCheck is null)
+        {
+            return;
+        }
+
+        if (MonitorOnlyCheck.IsChecked == true)
+        {
+            PreviewText.Text =
+                "Только мониторинг: CPU/RAM/affinity не ограничиваются, доступны статистика и графический хук.";
+            return;
+        }
+
+        int selected = SelectedCores.Count;
+        int effectiveCores = selected == 0 ? Environment.ProcessorCount : selected;
+        double cpuPercent = CpuSlider.Value;
+        double equivalentCores = cpuPercent / 100.0 * effectiveCores;
+        double systemPercent = equivalentCores / Environment.ProcessorCount * 100.0;
+        ulong ram = (ulong)Math.Round(RamSlider.Value);
+        double ramShare = _memoryStatus is { TotalMegabytes: > 0 } memory
+            ? ram * 100.0 / memory.TotalMegabytes
+            : 0;
+        string hook = HookCheck?.IsChecked == true
+            ? $" · хук: FPS {Math.Round(FpsSlider?.Value ?? 0).ToString(CultureInfo.InvariantCulture)}"
+            : " · хук: выкл";
+
+        PreviewText.Text =
+            $"Будет ограничено: CPU {cpuPercent.ToString("0.##", CultureInfo.InvariantCulture)}% от {effectiveCores} ядер " +
+            $"= {systemPercent.ToString("0.##", CultureInfo.InvariantCulture)}% системы " +
+            $"(~{equivalentCores.ToString("0.##", CultureInfo.InvariantCulture)} ядра) · " +
+            $"RAM {ram.ToString(CultureInfo.InvariantCulture)} МБ" +
+            (ramShare > 0 ? $" ({ramShare.ToString("0.#", CultureInfo.InvariantCulture)}% памяти)" : string.Empty) +
+            $" · приоритет {JobPriorityMap.ToCliValue(SelectedPriority)}{hook}";
+    }
+
     private void OnAllCores(object sender, RoutedEventArgs e)
     {
         foreach (CheckBox checkBox in _coreCheckBoxes)
@@ -257,6 +298,7 @@ public partial class MainWindow : Window
         CpuValueText.Text =
             $"{CpuSlider.Value.ToString("0.##", CultureInfo.InvariantCulture)}% " +
             $"(мин {CpuSlider.Minimum.ToString("0.##", CultureInfo.InvariantCulture)})";
+        UpdatePreview();
     }
 
     private void OnRamSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -271,6 +313,7 @@ public partial class MainWindow : Window
             : string.Empty;
         RamValueText.Text =
             $"{Math.Round(RamSlider.Value).ToString(CultureInfo.InvariantCulture)} МБ{available}";
+        UpdatePreview();
     }
 
     private void UpdateRamSummary() => OnRamSliderChanged(RamSlider, null!);
@@ -283,6 +326,7 @@ public partial class MainWindow : Window
         }
 
         FpsValueText.Text = Math.Round(FpsSlider.Value).ToString(CultureInfo.InvariantCulture);
+        UpdatePreview();
     }
 
     private void UpdateFpsSummary() => OnFpsSliderChanged(FpsSlider, null!);

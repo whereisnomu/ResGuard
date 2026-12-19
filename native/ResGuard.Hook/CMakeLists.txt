@@ -31,6 +31,27 @@ set_target_properties(ResGuard.Hook PROPERTIES
     PREFIX ""
 )
 
+add_library(ResGuard.VulkanLayer SHARED
+    src/vulkan_layer.cpp
+    src/ipc.cpp
+)
+target_include_directories(ResGuard.VulkanLayer PRIVATE src vendor/vulkan/include)
+target_compile_definitions(ResGuard.VulkanLayer PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    _WIN32_WINNT=0x0A00
+    UNICODE
+    _UNICODE
+    VK_NO_PROTOTYPES
+)
+if(MSVC)
+    target_compile_options(ResGuard.VulkanLayer PRIVATE /W4 /permissive- /EHsc)
+endif()
+set_target_properties(ResGuard.VulkanLayer PROPERTIES
+    OUTPUT_NAME "ResGuard.VulkanLayer"
+    PREFIX ""
+)
+
 add_library(ResGuard.Bench SHARED src/bench/gpu_benchmark.cpp)
 target_compile_definitions(ResGuard.Bench PRIVATE
     WIN32_LEAN_AND_MEAN

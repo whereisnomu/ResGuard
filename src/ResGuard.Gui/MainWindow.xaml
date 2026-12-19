@@ -351,6 +351,13 @@
                                                VerticalAlignment="Center" Margin="8,0,0,0" Text="1024 МБ" />
                                 </Grid>
 
+                                <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6"
+                                        Background="{DynamicResource TabHoverBackground}">
+                                    <TextBlock x:Name="PreviewText" TextWrapping="Wrap" FontSize="12"
+                                               Foreground="{DynamicResource SecondaryText}"
+                                               Text="Предпросмотр ограничений появится здесь." />
+                                </Border>
+
                                 <Expander Header="Дополнительно" Margin="0,16,0,0">
                                     <StackPanel Margin="0,8,0,0">
                                         <TextBlock Text="Ядра CPU" FontWeight="SemiBold" />
@@ -374,7 +381,8 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock VerticalAlignment="Center" Text="Приоритет:" />
-                                            <ComboBox x:Name="PriorityBox" Grid.Column="1" Height="28" SelectedIndex="2">
+                                            <ComboBox x:Name="PriorityBox" Grid.Column="1" Height="28" SelectedIndex="2"
+                                                      SelectionChanged="OnPreviewSelectionChanged">
                                                 <ComboBoxItem Content="Idle" />
                                                 <ComboBoxItem Content="Ниже обычного" />
                                                 <ComboBoxItem Content="Обычный" />
@@ -411,7 +419,8 @@
                                                      HorizontalAlignment="Left" Height="28" />
                                         </Grid>
 
-                                        <CheckBox x:Name="HookCheck" Margin="0,10,0,0"
+                                        <CheckBox x:Name="HookCheck" Margin="0,10,0,0" Checked="OnPreviewChanged"
+                                                  Unchecked="OnPreviewChanged"
                                                   Content="GPU/FPS хук (DLL-инъекция)" />
                                         <Border Background="{DynamicResource WarningBackground}"
                                                 BorderBrush="{DynamicResource WarningBorder}"
@@ -440,6 +449,7 @@
                                         <CheckBox x:Name="KillOnCloseCheck" Margin="0,12,0,0"
                                                   Content="Завершать цель при закрытии ResGuard (KILL_ON_JOB_CLOSE)" />
                                         <CheckBox x:Name="MonitorOnlyCheck" Margin="0,8,0,0"
+                                                  Checked="OnPreviewChanged" Unchecked="OnPreviewChanged"
                                                   Content="Только мониторинг (без лимитов CPU/RAM/affinity)" />
                                     </StackPanel>
                                 </Expander>

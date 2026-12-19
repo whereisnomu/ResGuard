@@ -290,6 +290,65 @@ internal static class GraphicsTests
             }
         });
 
+        runner.Run("graphics: Vulkan layer caps FPS", () =>
+        {
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
+            string renderer = Path.Combine(AppContext.BaseDirectory, "ResGuard.HookTest.exe");
+            string layerDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.VulkanLayer.dll");
+            string manifest = Path.Combine(AppContext.BaseDirectory, "ResGuardLayer.json");
+            if (!File.Exists(hookDll) || !File.Exists(renderer) || !File.Exists(layerDll) || !File.Exists(manifest))
+            {
+                Console.WriteLine("      (skipped: native layer artifacts are not present)");
+                return;
+            }
+
+            string report = Path.Combine(Path.GetTempPath(), $"resguard-vk-layer-{Guid.NewGuid():N}.txt");
+            Environment.SetEnvironmentVariable("VK_LAYER_PATH", AppContext.BaseDirectory);
+            Environment.SetEnvironmentVariable("VK_INSTANCE_LAYERS", "ResGuard_present_layer");
+            try
+            {
+                using Process target = Process.Start(new ProcessStartInfo
+                {
+                    FileName = renderer,
+                    Arguments = $"--api vulkan --seconds 5 --delay 2 --report {report}",
+                    UseShellExecute = false,
+                })!;
+
+                try
+                {
+                    Thread.Sleep(300);
+                    DllInjector.Inject(target.Id, hookDll);
+                    using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
+                    channel.TargetFps = 30;
+                    channel.LimiterEnabled = true;
+
+                    Assert.True(target.WaitForExit(25_000), "The Vulkan layer fixture did not exit in time.");
+                    Assert.True(File.Exists(report), "The renderer should write its report.");
+                    string reportText = File.ReadAllText(report).Trim();
+                    Console.WriteLine($"      {reportText}");
+                    Match match = Regex.Match(reportText, @"fps=([\d.]+)");
+                    Assert.True(match.Success, $"Unexpected report: {reportText}");
+                    double rendererFps = double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.True(
+                        rendererFps is > 15 and < 45,
+                        $"The Vulkan layer should cap to about 30 FPS, got {rendererFps:0.0}.");
+                }
+                finally
+                {
+                    if (!target.HasExited)
+                    {
+                        target.Kill();
+                    }
+                }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("VK_LAYER_PATH", null);
+                Environment.SetEnvironmentVariable("VK_INSTANCE_LAYERS", null);
+                File.Delete(report);
+            }
+        });
+
         runner.Run("graphics: OpenGL wglSwapBuffers hook caps FPS", () =>
         {
             string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");

@@ -22,4 +22,6 @@ New-Item -ItemType Directory -Force $artifacts | Out-Null
 Copy-Item (Join-Path $build "$Configuration\ResGuard.Hook.dll") (Join-Path $artifacts "ResGuard.Hook.dll") -Force
 Copy-Item (Join-Path $build "$Configuration\ResGuard.HookTest.exe") (Join-Path $artifacts "ResGuard.HookTest.exe") -Force
 Copy-Item (Join-Path $build "$Configuration\ResGuard.Bench.dll") (Join-Path $artifacts "ResGuard.Bench.dll") -Force
+Copy-Item (Join-Path $build "$Configuration\ResGuard.VulkanLayer.dll") (Join-Path $artifacts "ResGuard.VulkanLayer.dll") -Force
+Copy-Item (Join-Path $root "native\ResGuard.Hook\vulkan_layer\ResGuardLayer.json") (Join-Path $artifacts "ResGuardLayer.json") -Force
 Write-Host "Native artifacts: $artifacts"

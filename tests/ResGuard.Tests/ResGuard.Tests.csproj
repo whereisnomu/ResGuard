@@ -19,6 +19,10 @@
                           Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.HookTest.exe')" />
       <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Bench.dll"
                           Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.Bench.dll')" />
+      <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.VulkanLayer.dll"
+                          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuard.VulkanLayer.dll')" />
+      <NativeHookArtifact Include="$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuardLayer.json"
+                          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\ResGuardLayer.json')" />
     </ItemGroup>
     <Copy SourceFiles="@(NativeHookArtifact)" DestinationFolder="$(OutDir)"
           SkipUnchangedFiles="true" Condition="'@(NativeHookArtifact)' != ''" />

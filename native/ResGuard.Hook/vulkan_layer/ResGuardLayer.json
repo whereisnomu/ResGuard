@@ -1,0 +1,19 @@
+{
+  "file_format_version": "1.1.2",
+  "layer": {
+    "name": "ResGuard_present_layer",
+    "type": "GLOBAL",
+    "library_path": ".\\ResGuard.VulkanLayer.dll",
+    "api_version": "1.0.0",
+    "implementation_version": "1",
+    "description": "ResGuard FPS limiter for Vulkan",
+    "functions": {
+      "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
+      "vkGetDeviceProcAddr": "vkGetDeviceProcAddr",
+      "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion"
+    },
+    "disable_environment": {
+      "DISABLE_RESGUARD_VULKAN_LAYER": "1"
+    }
+  }
+}
