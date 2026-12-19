@@ -115,5 +115,29 @@ internal static class CommandLineTests
             Assert.Equal("0, 2", OutputFormat.CoreList([0, 2]));
             Assert.Equal("0-2", OutputFormat.CoreList([2, 0, 1]));
         });
+
+        runner.Run("cli: parses attach arguments", () =>
+        {
+            AttachArguments parsed = AttachArguments.Parse(
+            [
+                "1234", "--cores", "0-1", "--cpu-percent", "50", "--ram-mb", "1024",
+                "--priority", "below-normal", "--kill-on-close",
+            ]);
+
+            Assert.Equal(1234, parsed.ProcessId!.Value);
+            Assert.Equal("0,1", string.Join(',', parsed.CoreIndices));
+            Assert.Equal(50.0, parsed.CpuPercent!.Value);
+            Assert.Equal(1024UL, parsed.RamMegabytes!.Value);
+            Assert.Equal(JobPriority.BelowNormal, parsed.Priority!.Value);
+            Assert.True(parsed.KillOnClose, "kill-on-close should be set.");
+        });
+
+        runner.Run("cli: attach rejects conflicting or invalid input", () =>
+        {
+            Assert.Throws<ArgumentException>(() => AttachArguments.Parse(["1", "2"]));
+            Assert.Throws<ArgumentException>(() => AttachArguments.Parse(["1", "--cores", "0", "--core-count", "1"]));
+            Assert.Throws<ArgumentException>(() => AttachArguments.Parse(["abc"]));
+            Assert.Throws<ArgumentException>(() => AttachArguments.Parse(["1", "--ram-mb"]));
+        });
     }
 }
