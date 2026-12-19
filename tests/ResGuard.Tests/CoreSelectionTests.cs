@@ -42,5 +42,15 @@ internal static class CoreSelectionTests
             Assert.Equal(string.Empty, GpuEraFilter.Token(0));
             Assert.Equal(string.Empty, GpuEraFilter.Token(99));
         });
+
+        runner.Run("hardware era: maps selector indices to year ranges", () =>
+        {
+            Assert.Equal(((int?)null, (int?)null), HardwareEra.Range(0));
+            Assert.Equal(((int?)null, (int?)2009), HardwareEra.Range(1));
+            Assert.Equal(((int?)2010, (int?)2014), HardwareEra.Range(2));
+            Assert.Equal(((int?)2015, (int?)2019), HardwareEra.Range(3));
+            Assert.Equal(((int?)2020, (int?)null), HardwareEra.Range(4));
+            Assert.Equal(((int?)null, (int?)null), HardwareEra.Range(99));
+        });
     }
 }

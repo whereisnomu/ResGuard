@@ -579,14 +579,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        (int? Min, int? Max) range = EraFilterBox.SelectedIndex switch
-        {
-            1 => (null, 2009),
-            2 => (2010, 2014),
-            3 => (2015, 2019),
-            4 => (2020, null),
-            _ => (null, null),
-        };
+        (int? Min, int? Max) range = HardwareEra.Range(EraFilterBox.SelectedIndex);
 
         string search = $"{PresetSearchBox.Text} {SelectedGpuEraToken}".Trim();
         IReadOnlyList<ResourcePreset> filtered =
