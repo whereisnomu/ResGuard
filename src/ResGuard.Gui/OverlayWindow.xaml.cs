@@ -18,8 +18,9 @@ public partial class OverlayWindow : Window
     private readonly DispatcherTimer _timer;
     private TimeSpan _lastCpu;
     private DateTime _lastSample;
+    private int _corner;
 
-    public OverlayWindow(int processId, HookChannel? channel)
+    public OverlayWindow(int processId, HookChannel? channel, double opacity = 1.0, int corner = 0)
     {
         InitializeComponent();
         _processId = processId;
@@ -39,7 +40,16 @@ public partial class OverlayWindow : Window
         };
 
         PositionAtWorkAreaCorner();
+        SetStyle(opacity, corner);
         UpdateStats();
+    }
+
+    /// <summary>Applies opacity and the anchor corner (0=TR, 1=TL, 2=BR, 3=BL).</summary>
+    public void SetStyle(double opacity, int corner)
+    {
+        Opacity = Math.Clamp(opacity, 0.3, 1.0);
+        _corner = Math.Clamp(corner, 0, 3);
+        Reposition();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -62,8 +72,13 @@ public partial class OverlayWindow : Window
             }
 
             DpiScale dpi = VisualTreeHelper.GetDpi(this);
-            double left = (rect.Right / dpi.DpiScaleX) - Width - 16;
-            double top = (rect.Top / dpi.DpiScaleY) + 16;
+            double targetLeft = rect.Left / dpi.DpiScaleX;
+            double targetTop = rect.Top / dpi.DpiScaleY;
+            double targetRight = rect.Right / dpi.DpiScaleX;
+            double targetBottom = rect.Bottom / dpi.DpiScaleY;
+
+            double left = (_corner & 1) != 0 ? targetLeft + 16 : targetRight - Width - 16;
+            double top = (_corner & 2) != 0 ? targetBottom - Height - 16 : targetTop + 16;
             Rect work = SystemParameters.WorkArea;
             Left = Math.Clamp(left, work.Left, Math.Max(work.Left, work.Right - Width));
             Top = Math.Clamp(top, work.Top, Math.Max(work.Top, work.Bottom - Height));
@@ -77,8 +92,8 @@ public partial class OverlayWindow : Window
     private void PositionAtWorkAreaCorner()
     {
         Rect work = SystemParameters.WorkArea;
-        Left = work.Right - Width - 16;
-        Top = work.Top + 16;
+        Left = (_corner & 1) != 0 ? work.Left + 16 : work.Right - Width - 16;
+        Top = (_corner & 2) != 0 ? work.Bottom - Height - 16 : work.Top + 16;
     }
 
     private void UpdateStats()

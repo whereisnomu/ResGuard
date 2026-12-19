@@ -971,19 +971,19 @@ public partial class MainWindow : Window
         uint corner = (uint)Math.Max(0, OverlayCornerBox.SelectedIndex);
         foreach (RunningSession running in _sessions)
         {
-            if (running.HookChannel is null)
+            if (running.HookChannel is not null)
             {
-                continue;
+                try
+                {
+                    running.HookChannel.OverlayOpacity = opacity;
+                    running.HookChannel.OverlayCorner = corner;
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
 
-            try
-            {
-                running.HookChannel.OverlayOpacity = opacity;
-                running.HookChannel.OverlayCorner = corner;
-            }
-            catch (ObjectDisposedException)
-            {
-            }
+            running.Overlay?.SetStyle(OverlayOpacitySlider.Value, (int)corner);
         }
     }
 
@@ -1738,7 +1738,11 @@ public partial class MainWindow : Window
             }
             else
             {
-                running.Overlay = new OverlayWindow(running.ProcessId, running.HookChannel);
+                running.Overlay = new OverlayWindow(
+                    running.ProcessId,
+                    running.HookChannel,
+                    OverlayOpacitySlider.Value,
+                    Math.Max(0, OverlayCornerBox.SelectedIndex));
                 running.Overlay.Show();
                 Log($"Оверлей включён для '{running.DisplayName}' (внешний).");
             }
