@@ -1370,6 +1370,12 @@ public partial class MainWindow : Window
                     double target = Math.Max(1, hookStats.TargetFps);
                     running.FpsHistory.Add(Math.Clamp(hookStats.MeasuredFps / target, 0, 1) * 40);
                     TruncateHistory(running.FpsHistory);
+
+                    double vramScale = running.VramLimitMegabytes is ulong vramLimit
+                        ? vramLimit
+                        : Math.Max(1, hookStats.VramBudgetMegabytes);
+                    running.VramHistory.Add(Math.Clamp(hookStats.VramUsedMegabytes / vramScale, 0, 1) * 40);
+                    TruncateHistory(running.VramHistory);
                 }
 
                 running.Stats =
@@ -2038,6 +2044,8 @@ public partial class MainWindow : Window
         public ObservableCollection<double> RamHistory { get; } = [];
 
         public ObservableCollection<double> FpsHistory { get; } = [];
+
+        public ObservableCollection<double> VramHistory { get; } = [];
 
         public TimeSpan LastCpu { get; set; }
 
