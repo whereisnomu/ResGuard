@@ -122,14 +122,14 @@
                             <ContentPresenter ContentSource="Header" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource TabHoverBackground}" />
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Root" Property="Background"
                                         Value="{DynamicResource TabSelectedBackground}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background"
-                                        Value="{DynamicResource TabHoverBackground}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -152,10 +152,19 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
                                 Padding="{TemplateBinding Padding}">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Margin="6,0"
+                                           VerticalAlignment="Center" IsHitTestVisible="False"
+                                           Foreground="{DynamicResource SecondaryText}"
+                                           Visibility="Collapsed" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.6" />
                             </Trigger>
@@ -185,6 +194,9 @@
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               IsHitTestVisible="False" />
+                            <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Margin="6,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource SecondaryText}" Visibility="Collapsed" />
                             <ToggleButton Grid.Column="0" Grid.ColumnSpan="2" Focusable="False"
                                           ClickMode="Press"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
@@ -211,6 +223,11 @@
                                 </Border>
                             </Popup>
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="SelectedIndex" Value="-1">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -292,6 +309,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="TargetBox" Height="36" VerticalContentAlignment="Center"
+                                     Tag="Перетащите .exe или введите путь"
                                      ToolTip="Перетащите .exe в окно или введите путь" />
                             <Button Grid.Column="1" Content="Обзор..." Style="{StaticResource SecondaryButton}"
                                     Margin="8,0,0,0" Click="OnBrowse" />
@@ -334,6 +352,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock VerticalAlignment="Center" Text="Быстрый пресет:" />
                                     <ComboBox x:Name="PerformancePresetBox" Grid.Column="1" Height="28"
+                                              Tag="Выберите пресет"
                                               DisplayMemberPath="Label" SelectionChanged="OnPerformancePresetChanged" />
                                     <TextBlock x:Name="PerformancePresetHint" Grid.Column="2" Margin="8,0,0,0"
                                                VerticalAlignment="Center"
@@ -365,6 +384,7 @@
                                              ToolTip="Поиск по CPU, GPU или описанию"
                                              TextChanged="OnPresetSearchChanged" />
                                     <ComboBox x:Name="HardwarePresetBox" Grid.Column="3" Height="28" Margin="8,0,0,0"
+                                              Tag="Выберите железо"
                                               DisplayMemberPath="Label" ToolTip="Применить пресет эпохи"
                                               SelectionChanged="OnHardwarePresetSelected" />
                                 </Grid>
@@ -413,14 +433,13 @@
                                             <TextBlock x:Name="CoreSummaryText" Margin="10,0,0,0" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource SecondaryText}" />
                                         </StackPanel>
-                                        <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Margin="0,8,0,0" MaxHeight="78">
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                                <WrapPanel x:Name="CoresPanel" Margin="4" />
-                                            </ScrollViewer>
+                                        <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Margin="0,8,0,0">
+                                            <WrapPanel x:Name="CoresPanel" Margin="4" />
                                         </Border>
 
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBox x:Name="CoreFilterBox" Width="180" Height="26"
+                                                     Tag="0-3,8,10"
                                                      ToolTip="Например: 0-3,8,10" />
                                             <Button Content="Применить фильтр" Style="{StaticResource SecondaryButton}"
                                                     Margin="6,0,0,0" Click="OnApplyCoreFilter" />
@@ -436,11 +455,11 @@
                                             <TextBlock VerticalAlignment="Center" Text="Приоритет:" />
                                             <ComboBox x:Name="PriorityBox" Grid.Column="1" Height="28" SelectedIndex="2"
                                                       SelectionChanged="OnPreviewSelectionChanged">
-                                                <ComboBoxItem Content="Idle" />
+                                                <ComboBoxItem Content="Idle (минимум)" />
                                                 <ComboBoxItem Content="Ниже обычного" />
                                                 <ComboBoxItem Content="Обычный" />
                                                 <ComboBoxItem Content="Выше обычного" />
-                                                <ComboBoxItem Content="High" />
+                                                <ComboBoxItem Content="High (максимум)" />
                                             </ComboBox>
                                         </Grid>
 
@@ -522,8 +541,12 @@
                                     </StackPanel>
                                 </Expander>
 
-                                <Button x:Name="StartButton" Content="Запустить" Style="{StaticResource PrimaryButton}"
-                                        HorizontalAlignment="Left" Margin="0,16,0,0" Click="OnStart" />
+                                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                    <Button x:Name="StartButton" Content="Запустить" Style="{StaticResource PrimaryButton}"
+                                            Click="OnStart" />
+                                    <Button Content="Сбросить" Style="{StaticResource SecondaryButton}"
+                                            Margin="8,0,0,0" Click="OnResetSettings" />
+                                </StackPanel>
                             </StackPanel>
                         </TabItem>
 
@@ -539,6 +562,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="ProcessFilterBox" Height="32" VerticalContentAlignment="Center"
+                                             Tag="Поиск по имени или окну"
                                              ToolTip="Фильтр по имени процесса" TextChanged="OnProcessFilterChanged" />
                                     <ComboBox x:Name="ProcessBox" Grid.Column="1" Height="32" Margin="8,0,0,0"
                                               SelectionChanged="OnProcessSelectionChanged"

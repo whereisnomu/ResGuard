@@ -296,7 +296,7 @@ public partial class MainWindow : Window
 
         CpuValueText.Text =
             $"{CpuSlider.Value.ToString("0.##", CultureInfo.InvariantCulture)}% " +
-            $"(мин {CpuSlider.Minimum.ToString("0.##", CultureInfo.InvariantCulture)})";
+            $"(минимум {CpuSlider.Minimum.ToString("0.##", CultureInfo.InvariantCulture)}%)";
         UpdatePreview();
     }
 
@@ -661,7 +661,9 @@ public partial class MainWindow : Window
         ulong presetRam = Math.Min(preset.TypicalRamMegabytes ?? machineRam, machineRam);
 
         PresetRecommendation recommendation = PresetAdvisor.Recommend(score, presetThreads, presetRam, preset.Name);
-        int cores = Math.Min(recommendation.CoreCount, processors);
+        int cores = Math.Min(
+            Math.Max(1, preset.Threads ?? preset.Cores ?? recommendation.CoreCount),
+            processors);
         foreach (CheckBox checkBox in _coreCheckBoxes)
         {
             checkBox.IsChecked = (int)checkBox.Tag < cores;
@@ -674,6 +676,10 @@ public partial class MainWindow : Window
             $"{preset.CpuMatch ?? "?"} + {preset.Gpu ?? "?"} -> {cores} ядер, " +
             $"CPU {recommendation.CpuPercent.ToString("0.##", CultureInfo.InvariantCulture)}%, " +
             $"RAM {recommendation.RamMegabytes.ToString(CultureInfo.InvariantCulture)} МБ.");
+        foreach (string reason in recommendation.Rationale)
+        {
+            Log($"  {reason}");
+        }
     }
 
     private sealed record HardwarePresetChoice(ResourcePreset Preset)
@@ -939,6 +945,33 @@ public partial class MainWindow : Window
     }
 
     private void OnStopAll(object sender, RoutedEventArgs e) => StopAll();
+
+    private void OnResetSettings(object sender, RoutedEventArgs e)
+    {
+        int defaults = Math.Max(1, Math.Min(2, Environment.ProcessorCount - 1));
+        HashSet<int> defaultCores = CpuTopology.DefaultCoreIndices(defaults).ToHashSet();
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = defaultCores.Contains((int)checkBox.Tag);
+        }
+
+        CpuSlider.Value = Math.Clamp(60, CpuSlider.Minimum, CpuSlider.Maximum);
+        RamSlider.Value = Math.Min(1024, RamSlider.Maximum);
+        PriorityBox.SelectedIndex = 2;
+        KillOnCloseCheck.IsChecked = false;
+        MonitorOnlyCheck.IsChecked = false;
+        HookCheck.IsChecked = false;
+        FpsSlider.Value = 60;
+        GpuPreferenceBox.SelectedIndex = 0;
+        OverlayCheck.IsChecked = false;
+        DiskMbpsBox.Text = string.Empty;
+        DiskIopsBox.Text = string.Empty;
+        _suppressPresetChange = true;
+        PerformancePresetBox.SelectedIndex = -1;
+        HardwarePresetBox.SelectedIndex = -1;
+        _suppressPresetChange = false;
+        Log("Настройки сброшены к значениям по умолчанию.");
+    }
 
     private void OnStopEntry(object sender, RoutedEventArgs e)
     {
