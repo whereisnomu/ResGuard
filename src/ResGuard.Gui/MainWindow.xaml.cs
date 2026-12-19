@@ -818,6 +818,38 @@ public partial class MainWindow : Window
                 running.LastSample = now;
 
                 JobSnapshot snapshot = running.Session.Snapshot();
+
+                ulong jobMemory = 0;
+                foreach (int processId in running.Session.ProcessIds())
+                {
+                    try
+                    {
+                        using Process member = Process.GetProcessById(processId);
+                        long privateBytes = member.PrivateMemorySize64;
+                        if (privateBytes > 0)
+                        {
+                            jobMemory += (ulong)privateBytes;
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        // The member exited between enumeration and open.
+                    }
+                }
+
+                long memoryLimit = running.Session.JobMemoryLimitBytes;
+                string memory = memoryLimit > 0
+                    ? $"RAM {jobMemory / (1024.0 * 1024.0):0}/{memoryLimit / (1024.0 * 1024.0):0} MB"
+                    : $"RAM {jobMemory / (1024.0 * 1024.0):0} MB";
+
+                if (memoryLimit > 0 && !running.RamWarningRaised &&
+                    jobMemory >= (ulong)memoryLimit * 85 / 100)
+                {
+                    running.RamWarningRaised = true;
+                    running.Status = "RAM >= 85% лимита";
+                    Log($"ВНИМАНИЕ: '{running.DisplayName}' достиг 85% лимита RAM.");
+                }
+
                 string fps = string.Empty;
                 if (running.HookChannel is not null)
                 {
@@ -831,7 +863,7 @@ public partial class MainWindow : Window
                 }
 
                 running.Stats =
-                    $"PID {running.ProcessId} · CPU {cpuPercent:0.0}% · RAM {process.WorkingSet64 / (1024.0 * 1024.0):0} MB · " +
+                    $"PID {running.ProcessId} · CPU {cpuPercent:0.0}% · {memory} · " +
                     $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{fps}";
             }
             catch (ArgumentException)
@@ -1436,6 +1468,8 @@ public partial class MainWindow : Window
         public RegistryValueSnapshot? GpuSnapshot { get; set; }
 
         public bool GpuApplied { get; set; }
+
+        public bool RamWarningRaised { get; set; }
 
         public TimeSpan LastCpu { get; set; }
 

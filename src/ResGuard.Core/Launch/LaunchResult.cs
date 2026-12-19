@@ -15,17 +15,21 @@ public sealed class LaunchResult : IDisposable
     private readonly SafeProcessHandle _process;
     private bool _disposed;
 
-    internal LaunchResult(JobObject job, SafeProcessHandle process, int processId, string executablePath)
+    internal LaunchResult(JobObject job, SafeProcessHandle process, int processId, string executablePath, long jobMemoryLimitBytes)
     {
         Job = job;
         _process = process;
         ProcessId = processId;
         ExecutablePath = executablePath;
+        JobMemoryLimitBytes = jobMemoryLimitBytes;
     }
 
     public int ProcessId { get; }
 
     public string ExecutablePath { get; }
+
+    /// <summary>Job memory limit in bytes; zero when unlimited.</summary>
+    public long JobMemoryLimitBytes { get; }
 
     public JobObject Job { get; }
 

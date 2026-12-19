@@ -83,7 +83,7 @@ public static class ProcessLauncher
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "ResumeThread failed.");
             }
 
-            return new LaunchResult(job, processHandle, (int)processInformation.dwProcessId, plan.Options.ExecutablePath);
+            return new LaunchResult(job, processHandle, (int)processInformation.dwProcessId, plan.Options.ExecutablePath, plan.JobMemoryLimitBytes);
         }
         catch
         {
@@ -172,7 +172,7 @@ public static class ProcessLauncher
                 throw;
             }
 
-            return new LaunchResult(job, processHandle, processId, executablePath);
+            return new LaunchResult(job, processHandle, processId, executablePath, plan.JobMemoryLimitBytes);
         }
         catch
         {

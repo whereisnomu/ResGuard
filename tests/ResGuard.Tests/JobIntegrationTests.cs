@@ -23,6 +23,8 @@ internal static class JobIntegrationTests
                 KillOnJobClose = true,
             });
 
+            Assert.True(result.Job.GetProcessIds().Contains(result.ProcessId), "The job should list the target process.");
+            Assert.True(result.JobMemoryLimitBytes > 0, "The job memory limit should be recorded.");
             Assert.True(result.WaitForExit(TimeSpan.FromSeconds(30)), "cmd.exe did not exit in time.");
             Assert.Equal(42, result.ExitCode);
         });

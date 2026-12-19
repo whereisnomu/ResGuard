@@ -104,6 +104,54 @@ public sealed class JobObject : IDisposable
         }
     }
 
+    /// <summary>Process IDs currently assigned to the job.</summary>
+    public IReadOnlyList<int> GetProcessIds()
+    {
+        ThrowIfDisposed();
+
+        int capacity = 64;
+        while (true)
+        {
+            int size = (sizeof(int) * 2) + (capacity * IntPtr.Size);
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (!NativeMethods.QueryInformationJobObject(
+                        _handle,
+                        JobObjectInfoType.BasicProcessIdList,
+                        buffer,
+                        (uint)size,
+                        IntPtr.Zero))
+                {
+                    throw new Win32Exception(
+                        Marshal.GetLastWin32Error(),
+                        "QueryInformationJobObject(BasicProcessIdList) failed.");
+                }
+
+                int assigned = Marshal.ReadInt32(buffer, 0);
+                int listed = Marshal.ReadInt32(buffer, sizeof(int));
+                if (assigned > capacity)
+                {
+                    capacity = assigned;
+                    continue;
+                }
+
+                var ids = new List<int>(listed);
+                for (int index = 0; index < listed; index++)
+                {
+                    IntPtr value = Marshal.ReadIntPtr(buffer, (sizeof(int) * 2) + (index * IntPtr.Size));
+                    ids.Add(unchecked((int)value.ToInt64()));
+                }
+
+                return ids;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+    }
+
     /// <summary>
     /// Removes all limits owned by this job (affinity, CPU rate, memory) while leaving
     /// its processes running. Used when the launcher exits without kill-on-close.

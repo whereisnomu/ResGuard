@@ -116,7 +116,8 @@ public partial class OverlayWindow : Window
             if (_channel is not null)
             {
                 HookStats stats = _channel.Read();
-                lines.Add($"FPS {stats.MeasuredFps:0.0} / cap {stats.TargetFps}   frames {stats.FrameCount}");
+                double frameMilliseconds = stats.MeasuredFps > 0 ? 1000.0 / stats.MeasuredFps : 0;
+                lines.Add($"FPS {stats.MeasuredFps:0.0} / cap {stats.TargetFps}   frame {frameMilliseconds:0.0} ms");
                 lines.Add($"VRAM {stats.VramUsedMegabytes:0} / {stats.VramBudgetMegabytes:0} MB");
             }
             else

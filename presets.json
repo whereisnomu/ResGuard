@@ -90,7 +90,7 @@
     },
     {
       "name": "intel-celeron-n3350-2c2t",
-      "description": "Apollo Lake mini PC / low-power laptop",
+      "description": "Печатная машинка (2016): Celeron N3350 + HD Graphics 500 + 4 ГБ ОЗУ + eMMC",
       "cpuMatch": "Celeron N3350",
       "cores": 2,
       "threads": 2,
@@ -167,7 +167,7 @@
     },
     {
       "name": "intel-core-i3-5005u-2c4t",
-      "description": "Broadwell-U laptop",
+      "description": "Офисный клерк (2015): Core i3-5005U + HD 5500 + 6 ГБ ОЗУ + HDD",
       "cpuMatch": "Core i3-5005U",
       "cores": 2,
       "threads": 4,
@@ -239,6 +239,28 @@
       "threads": 4,
       "typicalRamMegabytes": 8192,
       "referencePassmarkSingleThread": 1791,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core-i5-4460-4c4t",
+      "description": "Народный игровой (2014): Core i5-4460 + GeForce GTX 750 Ti 2 ГБ + 8 ГБ ОЗУ",
+      "cpuMatch": "Core i5-4460",
+      "cores": 4,
+      "threads": 4,
+      "typicalRamMegabytes": 8192,
+      "referencePassmarkSingleThread": 1902,
+      "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
+      "dataQuality": "estimated"
+    },
+    {
+      "name": "intel-core2-duo-e8400-2c2t",
+      "description": "Эпоха инди-шедевров (2011): Core 2 Duo E8400 + GeForce GT 440 1 ГБ + 4 ГБ ОЗУ",
+      "cpuMatch": "Core2 Duo E8400",
+      "cores": 2,
+      "threads": 2,
+      "typicalRamMegabytes": 4096,
+      "referencePassmarkSingleThread": 1236,
       "source": "cpubenchmark.net single-thread list (retrieved 2026-12-19)",
       "dataQuality": "estimated"
     }

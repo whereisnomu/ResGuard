@@ -73,6 +73,10 @@ internal sealed class LaunchSession : IDisposable
 
     public JobSnapshot Snapshot() => _result.Snapshot();
 
+    public long JobMemoryLimitBytes => _result.JobMemoryLimitBytes;
+
+    public IReadOnlyList<int> ProcessIds() => _result.Job.GetProcessIds();
+
     /// <summary>Adds a captured setting to the watchdog journal before it is changed.</summary>
     public void AppendJournal(RegistryValueSnapshot snapshot)
     {
