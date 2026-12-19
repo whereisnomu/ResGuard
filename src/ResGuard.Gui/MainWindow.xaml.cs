@@ -1756,7 +1756,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string BuildShortcutArguments(LaunchPlan plan)
+    internal static string BuildShortcutArguments(LaunchPlan plan)
     {
         var builder = new StringBuilder();
         builder.Append("--launch ").Append(ProcessLauncher.QuoteArgument(plan.Options.ExecutablePath));

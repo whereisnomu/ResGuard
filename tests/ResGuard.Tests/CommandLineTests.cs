@@ -1,4 +1,6 @@
 using ResGuard.Cli;
+using ResGuard.Core.Jobs;
+using ResGuard.Core.Launch;
 
 namespace ResGuard.Tests;
 
@@ -82,6 +84,27 @@ internal static class CommandLineTests
         {
             Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--timeout", "0"]));
             Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--stats-interval", "0"]));
+        });
+
+        runner.Run("gui: shortcut arguments mirror the plan", () =>
+        {
+            LaunchPlan plan = LaunchPlan.Create(new LaunchOptions
+            {
+                ExecutablePath = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                CoreIndices = [0],
+                CpuPercent = 50,
+                RamMegabytes = 1024,
+                KillOnJobClose = true,
+                Priority = JobPriority.BelowNormal,
+            });
+
+            string command = ResGuard.Gui.MainWindow.BuildShortcutArguments(plan);
+            Assert.True(command.StartsWith("--launch ", StringComparison.Ordinal), "Command starts with --launch.");
+            Assert.True(command.Contains("--cores 0", StringComparison.Ordinal), "Cores are included.");
+            Assert.True(command.Contains("--cpu-percent 50", StringComparison.Ordinal), "CPU is included.");
+            Assert.True(command.Contains("--ram-mb 1024", StringComparison.Ordinal), "RAM is included.");
+            Assert.True(command.Contains("--kill-on-close", StringComparison.Ordinal), "Kill-on-close is included.");
+            Assert.True(command.Contains("--priority below-normal", StringComparison.Ordinal), "Priority is included.");
         });
     }
 }
