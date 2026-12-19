@@ -278,9 +278,11 @@ target process:
 
 - DXGI `IDXGISwapChain::Present` and `IDXGISwapChain1::Present1` by patching the
   shared vtable entries (D3D10/11/12, and D3D9 apps that go through DXGI);
-- D3D9 `IDirect3DDevice9::Present` by a prologue-checked inline hook, because
-  D3D9 builds a separate vtable on the heap for every device, so vtable patching
-  cannot work there. The hook refuses any prologue it cannot relocate safely.
+- D3D9 `IDirect3DDevice9::Present` and OpenGL `wglSwapBuffers` by a
+  prologue-checked inline hook. D3D9 builds a separate vtable on the heap for
+  every device, so vtable patching cannot work there. The hook uses a 5-byte
+  relative jump through a relay allocated near the target when possible, and
+  refuses any prologue it cannot relocate safely.
 
 On every present it:
 
@@ -302,9 +304,9 @@ cmake --build native/build --config Release
 ```
 
 The .NET projects copy `artifacts/native/ResGuard.Hook.dll` to their output when
-it exists. `ResGuard.HookTest.exe` is a bounded D3D11/D3D9 renderer used by the
-integration tests to verify that the FPS cap really applies through DXGI
-Present/Present1 and through the D3D9 inline hook.
+it exists. `ResGuard.HookTest.exe` is a bounded D3D11/D3D9/OpenGL renderer used by
+the integration tests to verify that the FPS cap really applies through DXGI
+Present/Present1, the D3D9 inline hook and the OpenGL `wglSwapBuffers` hook.
 
 ### Injection guard
 

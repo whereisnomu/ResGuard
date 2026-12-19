@@ -30,9 +30,15 @@ Present1Fn g_originalPresent1 = nullptr;
 Present9Fn g_originalPresent9 = nullptr;
 void** g_presentSlot = nullptr;
 void** g_present1Slot = nullptr;
-void* g_d3d9Target = nullptr;
-unsigned char g_d3d9Original[32]{};
-size_t g_d3d9PatchSize = 0;
+
+struct InlineHookRecord {
+    void* target = nullptr;
+    size_t patchSize = 0;
+    unsigned char original[32]{};
+};
+
+InlineHookRecord g_d3d9Record;
+InlineHookRecord g_openglRecord;
 SharedState* g_state = nullptr;
 int64_t g_qpcFrequency = 0;
 
@@ -173,11 +179,13 @@ void PaceFrame() {
 }
 
 void OnFrame(IDXGISwapChain* swapChain) {
-    const uint64_t frameIndex = g_frameCounter.fetch_add(1, std::memory_order_relaxed);
-
-    if (g_state == nullptr) {
+    static thread_local bool inFrame = false;
+    if (g_state == nullptr || inFrame) {
         return;
     }
+
+    inFrame = true;
+    const uint64_t frameIndex = g_frameCounter.fetch_add(1, std::memory_order_relaxed);
 
     InterlockedExchange64(
         reinterpret_cast<volatile LONG64*>(&g_state->frameCount),
@@ -190,6 +198,7 @@ void OnFrame(IDXGISwapChain* swapChain) {
         UpdateVram(swapChain, frameIndex);
     }
     PaceFrame();
+    inFrame = false;
 }
 
 HRESULT WINAPI PresentDetour(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
@@ -336,6 +345,10 @@ size_t SafeInstructionLength(const unsigned char* code) {
         return 1; // push rbx/rbp/rsi/rdi
     }
 
+    if (code[0] == 0x40 && code[1] >= 0x50 && code[1] <= 0x57) {
+        return 2; // REX + push r8..r15 (also push rbp/rsi/rdi with a REX prefix)
+    }
+
     if (code[0] == 0x41 && code[1] >= 0x50 && code[1] <= 0x57) {
         return 2; // push r8..r15
     }
@@ -355,9 +368,37 @@ size_t SafeInstructionLength(const unsigned char* code) {
     return 0;
 }
 
+// Reserves executable memory within the rel32 range of the target.
+void* AllocateNear(void* target, size_t size) {
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const uintptr_t granularity = info.dwAllocationGranularity;
+    const uintptr_t targetAddress = reinterpret_cast<uintptr_t>(target);
+    constexpr uintptr_t maxDistance = 0x70000000; // 1.75 GB, safely below the 2 GB rel32 range
+
+    for (uintptr_t delta = granularity; delta < maxDistance; delta += granularity) {
+        if (targetAddress > delta) {
+            uintptr_t below = (targetAddress - delta) & ~(granularity - 1);
+            void* memory = VirtualAlloc(
+                reinterpret_cast<void*>(below), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (memory != nullptr) {
+                return memory;
+            }
+        }
+
+        uintptr_t above = (targetAddress + delta + granularity - 1) & ~(granularity - 1);
+        void* memoryAbove = VirtualAlloc(
+            reinterpret_cast<void*>(above), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (memoryAbove != nullptr) {
+            return memoryAbove;
+        }
+    }
+
+    return nullptr;
+}
+
 // Refuses to patch when the prologue is not fully understood (fail closed).
-bool InstallInlineHook(void* target, void* detour, void** trampolineOut) {
-    constexpr size_t kJumpSize = 14; // FF 25 00 00 00 00 + 8-byte address
+bool InstallInlineHook(void* target, void* detour, void** trampolineOut, InlineHookRecord& record) {
     auto* code = static_cast<unsigned char*>(target);
 
     auto* trampoline = static_cast<unsigned char*>(
@@ -366,11 +407,19 @@ bool InstallInlineHook(void* target, void* detour, void** trampolineOut) {
         return false;
     }
 
+    // A 5-byte relative jump through a nearby relay is preferred because it needs
+    // only a few relocatable prologue bytes. Fall back to a 14-byte absolute jump.
+    auto* relay = static_cast<unsigned char*>(AllocateNear(target, 64));
+    const size_t required = relay != nullptr ? 5 : 14;
+
     size_t copied = 0;
-    while (copied < kJumpSize) {
+    while (copied < required) {
         size_t length = SafeInstructionLength(code + copied);
-        if (length == 0 || copied + length > sizeof(g_d3d9Original)) {
+        if (length == 0 || copied + length > sizeof(record.original)) {
             VirtualFree(trampoline, 0, MEM_RELEASE);
+            if (relay != nullptr) {
+                VirtualFree(relay, 0, MEM_RELEASE);
+            }
             return false;
         }
 
@@ -389,16 +438,34 @@ bool InstallInlineHook(void* target, void* detour, void** trampolineOut) {
         DWORD oldProtect = 0;
         if (!VirtualProtect(code, copied, PAGE_EXECUTE_READWRITE, &oldProtect)) {
             VirtualFree(trampoline, 0, MEM_RELEASE);
+            if (relay != nullptr) {
+                VirtualFree(relay, 0, MEM_RELEASE);
+            }
             return false;
         }
 
-        std::memcpy(g_d3d9Original, code, copied);
-        code[0] = 0xFF;
-        code[1] = 0x25;
-        *reinterpret_cast<uint32_t*>(code + 2) = 0;
-        *reinterpret_cast<void**>(code + 6) = detour;
-        for (size_t index = kJumpSize; index < copied; index++) {
-            code[index] = 0x90;
+        std::memcpy(record.original, code, copied);
+
+        if (relay != nullptr) {
+            relay[0] = 0xFF;
+            relay[1] = 0x25;
+            *reinterpret_cast<uint32_t*>(relay + 2) = 0;
+            *reinterpret_cast<void**>(relay + 6) = detour;
+
+            code[0] = 0xE9;
+            *reinterpret_cast<int32_t*>(code + 1) =
+                static_cast<int32_t>(reinterpret_cast<intptr_t>(relay) - reinterpret_cast<intptr_t>(code + 5));
+            for (size_t index = 5; index < copied; index++) {
+                code[index] = 0x90;
+            }
+        } else {
+            code[0] = 0xFF;
+            code[1] = 0x25;
+            *reinterpret_cast<uint32_t*>(code + 2) = 0;
+            *reinterpret_cast<void**>(code + 6) = detour;
+            for (size_t index = 14; index < copied; index++) {
+                code[index] = 0x90;
+            }
         }
 
         FlushInstructionCache(GetCurrentProcess(), code, copied);
@@ -406,10 +473,29 @@ bool InstallInlineHook(void* target, void* detour, void** trampolineOut) {
         VirtualProtect(code, copied, oldProtect, &ignored);
     }
 
-    g_d3d9Target = target;
-    g_d3d9PatchSize = copied;
+    record.target = target;
+    record.patchSize = copied;
     *trampolineOut = trampoline;
     return true;
+}
+
+void RestoreInlineHook(InlineHookRecord& record) {
+    if (record.target == nullptr || record.patchSize == 0) {
+        return;
+    }
+
+    ThreadSuspender suspend;
+    DWORD oldProtect = 0;
+    if (VirtualProtect(record.target, record.patchSize, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        std::memcpy(record.target, record.original, record.patchSize);
+        FlushInstructionCache(GetCurrentProcess(), record.target, record.patchSize);
+        DWORD ignored = 0;
+        VirtualProtect(record.target, record.patchSize, oldProtect, &ignored);
+    }
+
+    record.target = nullptr;
+    record.patchSize = 0;
+    // The trampoline is intentionally leaked: a thread may still be executing it.
 }
 
 bool InstallD3D9Hook(HWND window) {
@@ -474,10 +560,45 @@ bool InstallD3D9Hook(HWND window) {
     bool installed = InstallInlineHook(
         presentAddress,
         reinterpret_cast<void*>(&Present9Detour),
-        reinterpret_cast<void**>(&g_originalPresent9));
+        reinterpret_cast<void**>(&g_originalPresent9),
+        g_d3d9Record);
 
     device->Release();
     HookLog(installed ? "InstallD3D9Hook: inline hook installed" : "InstallD3D9Hook: inline hook refused");
+    return installed;
+}
+
+using WglSwapBuffersFn = BOOL(WINAPI*)(HDC);
+WglSwapBuffersFn g_originalWglSwapBuffers = nullptr;
+
+BOOL WINAPI WglSwapBuffersDetour(HDC dc) {
+    OnFrame(nullptr);
+    return g_originalWglSwapBuffers(dc);
+}
+
+bool InstallOpenGlHook() {
+    HMODULE opengl = LoadLibraryW(L"opengl32.dll");
+    if (opengl == nullptr) {
+        HookLog("InstallOpenGlHook: opengl32 not available");
+        return false;
+    }
+
+    void* address = reinterpret_cast<void*>(GetProcAddress(opengl, "wglSwapBuffers"));
+    if (address == nullptr) {
+        HookLog("InstallOpenGlHook: wglSwapBuffers export missing");
+        return false;
+    }
+
+    char buffer[160]{};
+    std::snprintf(buffer, sizeof(buffer), "InstallOpenGlHook: address=%p", address);
+    HookLog(buffer);
+
+    bool installed = InstallInlineHook(
+        address,
+        reinterpret_cast<void*>(&WglSwapBuffersDetour),
+        reinterpret_cast<void**>(&g_originalWglSwapBuffers),
+        g_openglRecord);
+    HookLog(installed ? "InstallOpenGlHook: inline hook installed" : "InstallOpenGlHook: refused");
     return installed;
 }
 
@@ -558,6 +679,7 @@ bool InstallPresentHook(SharedState* state) {
     if (installed) {
         HookLog("InstallPresentHook: DXGI hooked");
         InstallD3D9Hook(window);
+        InstallOpenGlHook();
     }
 
     DestroyWindow(window);
@@ -571,27 +693,15 @@ bool InstallPresentHook(SharedState* state) {
 void UninstallPresentHook() {
     RestoreSlot(g_presentSlot, reinterpret_cast<void*>(g_originalPresent));
     RestoreSlot(g_present1Slot, reinterpret_cast<void*>(g_originalPresent1));
-
-    if (g_d3d9Target != nullptr && g_d3d9PatchSize > 0) {
-        ThreadSuspender suspend;
-        DWORD oldProtect = 0;
-        if (VirtualProtect(g_d3d9Target, g_d3d9PatchSize, PAGE_EXECUTE_READWRITE, &oldProtect)) {
-            std::memcpy(g_d3d9Target, g_d3d9Original, g_d3d9PatchSize);
-            FlushInstructionCache(GetCurrentProcess(), g_d3d9Target, g_d3d9PatchSize);
-            DWORD ignored = 0;
-            VirtualProtect(g_d3d9Target, g_d3d9PatchSize, oldProtect, &ignored);
-        }
-
-        g_d3d9Target = nullptr;
-        g_d3d9PatchSize = 0;
-        // The trampoline is intentionally leaked: a thread may still be executing it.
-    }
+    RestoreInlineHook(g_d3d9Record);
+    RestoreInlineHook(g_openglRecord);
 
     g_presentSlot = nullptr;
     g_present1Slot = nullptr;
     g_originalPresent = nullptr;
     g_originalPresent1 = nullptr;
     g_originalPresent9 = nullptr;
+    g_originalWglSwapBuffers = nullptr;
     g_state = nullptr;
 }
 

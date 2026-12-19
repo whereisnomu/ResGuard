@@ -5,6 +5,8 @@
 #include <d3d9.h>
 #include <dxgi1_2.h>
 
+#include <GL/gl.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -29,6 +31,18 @@ double SecondsSince(const LARGE_INTEGER& start, const LARGE_INTEGER& frequency) 
     QueryPerformanceCounter(&now);
     return static_cast<double>(now.QuadPart - start.QuadPart) /
         static_cast<double>(frequency.QuadPart);
+}
+
+void WriteReport(const char* reportPath, const char* api, unsigned long long frames, double total) {
+    if (reportPath == nullptr) {
+        return;
+    }
+
+    FILE* report = std::fopen(reportPath, "w");
+    if (report != nullptr) {
+        std::fprintf(report, "api=%s presents=%llu seconds=%.3f fps=%.1f\n", api, frames, total, frames / total);
+        std::fclose(report);
+    }
 }
 
 int RunD3D11(HWND window, int seconds) {
@@ -147,15 +161,69 @@ int RunD3D9(HWND window, int seconds, int delaySeconds, const char* reportPath) 
 
     const double total = SecondsSince(start, frequency);
     std::printf("api=d3d9 presents=%llu seconds=%.3f fps=%.1f\n", frames, total, frames / total);
-    if (reportPath != nullptr) {
-        FILE* report = std::fopen(reportPath, "w");
-        if (report != nullptr) {
-            std::fprintf(report, "api=d3d9 presents=%llu seconds=%.3f fps=%.1f\n", frames, total, frames / total);
-            std::fclose(report);
-        }
-    }
+    WriteReport(reportPath, "d3d9", frames, total);
 
     device->Release();
+    return 0;
+}
+
+int RunOpenGl(HWND window, int seconds, int delaySeconds, const char* reportPath) {
+    HDC dc = GetDC(window);
+    PIXELFORMATDESCRIPTOR descriptor{};
+    descriptor.nSize = sizeof(descriptor);
+    descriptor.nVersion = 1;
+    descriptor.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    descriptor.iPixelType = PFD_TYPE_RGBA;
+    descriptor.cColorBits = 32;
+
+    int format = ChoosePixelFormat(dc, &descriptor);
+    if (format == 0 || !SetPixelFormat(dc, format, &descriptor)) {
+        std::printf("opengl pixel format failed\n");
+        ReleaseDC(window, dc);
+        return 1;
+    }
+
+    HGLRC context = wglCreateContext(dc);
+    if (context == nullptr || !wglMakeCurrent(dc, context)) {
+        std::printf("opengl context failed\n");
+        if (context != nullptr) {
+            wglDeleteContext(context);
+        }
+        ReleaseDC(window, dc);
+        return 1;
+    }
+
+    HMODULE opengl = GetModuleHandleW(L"opengl32.dll");
+    if (delaySeconds > 0) {
+        Sleep(static_cast<DWORD>(delaySeconds) * 1000);
+    }
+
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    LARGE_INTEGER frequency{}, start{};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&start);
+
+    unsigned long long frames = 0;
+    while (true) {
+        if (SecondsSince(start, frequency) >= seconds) {
+            break;
+        }
+
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        // Reload the export every frame so a cached pointer cannot bypass the hook.
+        auto swap = reinterpret_cast<BOOL(WINAPI*)(HDC)>(GetProcAddress(opengl, "wglSwapBuffers"));
+        swap(dc);
+        frames++;
+    }
+
+    const double total = SecondsSince(start, frequency);
+    std::printf("api=opengl presents=%llu seconds=%.3f fps=%.1f\n", frames, total, frames / total);
+    WriteReport(reportPath, "opengl", frames, total);
+
+    wglMakeCurrent(nullptr, nullptr);
+    wglDeleteContext(context);
+    ReleaseDC(window, dc);
     return 0;
 }
 
@@ -187,7 +255,9 @@ int main(int argc, char** argv) {
 
     const int result = api == "d3d9"
         ? RunD3D9(window, seconds, delaySeconds, reportPath)
-        : RunD3D11(window, seconds);
+        : api == "opengl"
+            ? RunOpenGl(window, seconds, delaySeconds, reportPath)
+            : RunD3D11(window, seconds);
     DestroyWindow(window);
     return result;
 }

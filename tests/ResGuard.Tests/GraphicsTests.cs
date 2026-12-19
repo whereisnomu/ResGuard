@@ -244,6 +244,57 @@ internal static class GraphicsTests
                 }
             }
         });
+
+        runner.Run("graphics: OpenGL wglSwapBuffers hook caps FPS", () =>
+        {
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "ResGuard.Hook.dll");
+            string renderer = Path.Combine(AppContext.BaseDirectory, "ResGuard.HookTest.exe");
+            if (!File.Exists(hookDll) || !File.Exists(renderer))
+            {
+                Console.WriteLine("      (skipped: native hook artifacts are not present)");
+                return;
+            }
+
+            string report = Path.Combine(Path.GetTempPath(), $"resguard-opengl-{Guid.NewGuid():N}.txt");
+            using Process target = Process.Start(new ProcessStartInfo
+            {
+                FileName = renderer,
+                Arguments = $"--api opengl --seconds 5 --delay 2 --report {report}",
+                UseShellExecute = false,
+            })!;
+
+            try
+            {
+                Thread.Sleep(300);
+                DllInjector.Inject(target.Id, hookDll);
+                using HookChannel channel = HookChannel.Open(target.Id, TimeSpan.FromSeconds(10));
+                channel.TargetFps = 30;
+                channel.LimiterEnabled = true;
+
+                Assert.True(target.WaitForExit(25_000), "The OpenGL renderer did not exit in time.");
+                HookStats stats = channel.Read();
+                Console.WriteLine($"      opengl hook stats: frames={stats.FrameCount} fps={stats.MeasuredFps:0.0} target={stats.TargetFps}");
+                Assert.True(stats.FrameCount > 20, $"Expected presents, got {stats.FrameCount}.");
+
+                Assert.True(File.Exists(report), "The renderer should write its report.");
+                string reportText = File.ReadAllText(report).Trim();
+                Console.WriteLine($"      {reportText}");
+                Match match = Regex.Match(reportText, @"fps=([\d.]+)");
+                Assert.True(match.Success, $"Unexpected report: {reportText}");
+                double rendererFps = double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(
+                    rendererFps is > 15 and < 45,
+                    $"The renderer itself should be capped to about 30 FPS, got {rendererFps:0.0}.");
+            }
+            finally
+            {
+                File.Delete(report);
+                if (!target.HasExited)
+                {
+                    target.Kill();
+                }
+            }
+        });
     }
 
     private static void RunAntiCheatDirectory(TestRunner runner)
