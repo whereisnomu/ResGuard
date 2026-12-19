@@ -1326,13 +1326,20 @@ public partial class MainWindow : Window
                     Log($"ВНИМАНИЕ: '{running.DisplayName}' достиг 85% лимита RAM.");
                 }
 
+                double ramScale = memoryLimit > 0
+                    ? memoryLimit
+                    : (double)(_memoryStatus?.TotalMegabytes ?? 1) * 1024 * 1024;
+                running.RamHistory.Add(Math.Clamp(jobMemory / ramScale, 0, 1) * 40);
+                TruncateHistory(running.RamHistory);
+
                 string fps = string.Empty;
                 string vram = string.Empty;
+                HookStats? hookStats = null;
                 if (running.HookChannel is not null)
                 {
                     try
                     {
-                        HookStats hookStats = running.HookChannel.Read();
+                        hookStats = running.HookChannel.Read();
                         fps = $" · FPS {hookStats.MeasuredFps:0.0}";
                         if (running.VramLimitMegabytes is ulong vramLimit)
                         {
@@ -1356,6 +1363,13 @@ public partial class MainWindow : Window
                     catch (ObjectDisposedException)
                     {
                     }
+                }
+
+                if (hookStats is not null)
+                {
+                    double target = Math.Max(1, hookStats.TargetFps);
+                    running.FpsHistory.Add(Math.Clamp(hookStats.MeasuredFps / target, 0, 1) * 40);
+                    TruncateHistory(running.FpsHistory);
                 }
 
                 running.Stats =
@@ -1977,6 +1991,14 @@ public partial class MainWindow : Window
             : throw new ArgumentException($"Поле «{field}»: ожидается неотрицательное целое число.");
     }
 
+    private static void TruncateHistory(ObservableCollection<double> history)
+    {
+        while (history.Count > 40)
+        {
+            history.RemoveAt(0);
+        }
+    }
+
     private void Log(string message)
     {
         LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
@@ -2012,6 +2034,10 @@ public partial class MainWindow : Window
 
         /// <summary>Recent CPU load samples (bar heights) for the session sparkline.</summary>
         public ObservableCollection<double> CpuHistory { get; } = [];
+
+        public ObservableCollection<double> RamHistory { get; } = [];
+
+        public ObservableCollection<double> FpsHistory { get; } = [];
 
         public TimeSpan LastCpu { get; set; }
 

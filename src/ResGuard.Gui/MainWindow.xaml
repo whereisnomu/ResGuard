@@ -616,6 +616,40 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock Text="RAM" FontSize="9" Margin="0,0,4,0"
+                                                           VerticalAlignment="Bottom"
+                                                           Foreground="{DynamicResource SecondaryText}" />
+                                                <ItemsControl ItemsSource="{Binding RamHistory}" Height="14">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Rectangle Width="3" Height="{Binding}" Fill="#D97706"
+                                                                       Margin="1,0,0,0" VerticalAlignment="Bottom" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="FPS" FontSize="9" Margin="10,0,4,0"
+                                                           VerticalAlignment="Bottom"
+                                                           Foreground="{DynamicResource SecondaryText}" />
+                                                <ItemsControl ItemsSource="{Binding FpsHistory}" Height="14">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Rectangle Width="3" Height="{Binding}" Fill="#16A34A"
+                                                                       Margin="1,0,0,0" VerticalAlignment="Bottom" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding Status}" Foreground="{DynamicResource SecondaryText}" FontSize="11" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Content="Остановить" Style="{StaticResource SecondaryButton}"
