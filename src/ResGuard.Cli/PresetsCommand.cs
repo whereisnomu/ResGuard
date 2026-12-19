@@ -13,6 +13,7 @@ internal static class PresetsCommand
             Console.WriteLine("Usage:");
             Console.WriteLine("  resguard presets list [--preset-file <path>]");
             Console.WriteLine("  resguard presets show <name> [--preset-file <path>]");
+            Console.WriteLine("  resguard presets match <cpu name> [--preset-file <path>]");
             return 0;
         }
 
@@ -47,6 +48,7 @@ internal static class PresetsCommand
         {
             "list" => List(catalog),
             "show" => Show(catalog, name),
+            "match" => Match(catalog, name),
             _ => throw new ArgumentException($"Unknown presets action '{action}'."),
         };
     }
@@ -72,6 +74,31 @@ internal static class PresetsCommand
                 $"{preset.Cores?.ToString(CultureInfo.InvariantCulture) ?? "?"}C/" +
                 $"{preset.Threads?.ToString(CultureInfo.InvariantCulture) ?? "?"}T " +
                 $"{range,-14} {preset.DataQuality}");
+        }
+
+        return 0;
+    }
+
+    private static int Match(PresetCatalog catalog, string? cpuName)
+    {
+        if (cpuName is null)
+        {
+            throw new ArgumentException("CPU name is required: resguard presets match <cpu name>.");
+        }
+
+        ResourcePreset? preset = catalog.FindByCpu(cpuName);
+        if (preset is null)
+        {
+            Console.WriteLine($"No preset matches CPU '{cpuName}'.");
+            return 1;
+        }
+
+        Console.WriteLine($"Matched: {preset.Name} ({preset.CpuMatch})");
+        if (catalog.ScoreRange(preset) is { } range)
+        {
+            Console.WriteLine(
+                $"Score range: {range.Min.ToString("0.#", CultureInfo.InvariantCulture)}.." +
+                $"{range.Max.ToString("0.#", CultureInfo.InvariantCulture)}");
         }
 
         return 0;

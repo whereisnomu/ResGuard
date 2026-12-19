@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Watchdog;
 
@@ -69,6 +70,8 @@ internal sealed class LaunchSession : IDisposable
     public int ExitCode => _result.ExitCode;
 
     public void WaitForExit() => _result.WaitForExit();
+
+    public JobSnapshot Snapshot() => _result.Snapshot();
 
     /// <summary>Adds a captured setting to the watchdog journal before it is changed.</summary>
     public void AppendJournal(RegistryValueSnapshot snapshot)

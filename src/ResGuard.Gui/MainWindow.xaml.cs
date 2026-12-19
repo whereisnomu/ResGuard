@@ -5,6 +5,8 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using ResGuard.Core.Graphics;
 using ResGuard.Core.Host;
@@ -30,13 +32,18 @@ public partial class MainWindow : Window
 
     private readonly string _profilePath = ProfileStore.DefaultPath;
     private readonly List<CheckBox> _coreCheckBoxes = [];
+    private readonly DispatcherTimer _statsTimer;
+    private List<ProcessChoice> _allProcessChoices = [];
     private SoftwareInfo? _detected;
     private LaunchSession? _session;
     private HookChannel? _hookChannel;
     private OverlayWindow? _overlay;
     private RegistryValueSnapshot? _gpuSnapshot;
+    private TimeSpan _lastStatsCpu;
+    private DateTime _lastStatsSample;
     private bool _gpuApplied;
     private bool _suppressCategoryChange;
+    private bool _suppressProfileSelection;
 
     public MainWindow()
     {
@@ -48,6 +55,11 @@ public partial class MainWindow : Window
         ConfigureCategoryBox();
         TargetBox.LostFocus += OnTargetLostFocus;
         RefreshProcesses();
+        RefreshProfiles();
+
+        _statsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _statsTimer.Tick += (_, _) => UpdateLiveStats();
+        _statsTimer.Start();
 
         Log($"Машина: {Environment.ProcessorCount} логических CPU, {SystemInfo.GetTotalRamMegabytes()} МБ RAM.");
         Log("Режим: одно приложение (его дерево процессов), не вся система.");
@@ -441,15 +453,39 @@ public partial class MainWindow : Window
             }
         }
 
-        List<ProcessChoice> ordered = choices
+        _allProcessChoices = choices
             .OrderBy(choice => choice.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(choice => choice.ProcessId)
             .ToList();
 
-        ProcessBox.ItemsSource = ordered;
+        ApplyProcessFilter();
         if (selected is int pid)
         {
-            ProcessBox.SelectedItem = ordered.FirstOrDefault(choice => choice.ProcessId == pid);
+            ProcessBox.SelectedItem = _allProcessChoices.FirstOrDefault(choice => choice.ProcessId == pid);
+        }
+    }
+
+    private void OnProcessFilterChanged(object sender, TextChangedEventArgs e) => ApplyProcessFilter();
+
+    private void ApplyProcessFilter()
+    {
+        if (ProcessBox is null || ProcessFilterBox is null)
+        {
+            return;
+        }
+
+        string filter = ProcessFilterBox.Text.Trim();
+        int? selected = (ProcessBox.SelectedItem as ProcessChoice)?.ProcessId;
+        List<ProcessChoice> filtered = filter.Length == 0
+            ? _allProcessChoices
+            : _allProcessChoices
+                .Where(choice => choice.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+        ProcessBox.ItemsSource = filtered;
+        if (selected is int pid)
+        {
+            ProcessBox.SelectedItem = filtered.FirstOrDefault(choice => choice.ProcessId == pid);
         }
     }
 
@@ -459,6 +495,255 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- session
+
+    private void RefreshProfiles()
+    {
+        if (ProfileBox is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
+            List<ProfileChoice> items = catalog.Profiles
+                .OrderByDescending(profile => profile.UpdatedAt)
+                .Select(profile => new ProfileChoice(profile))
+                .ToList();
+
+            _suppressProfileSelection = true;
+            ProfileBox.ItemsSource = items;
+            _suppressProfileSelection = false;
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            System.Text.Json.JsonException or
+            UnauthorizedAccessException)
+        {
+            Log($"Профили не загружены: {ex.Message}");
+        }
+    }
+
+    private void OnProfileSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressProfileSelection || ProfileBox.SelectedItem is not ProfileChoice choice)
+        {
+            return;
+        }
+
+        TargetBox.Text = choice.Profile.ExecutablePath;
+        DetectTarget(choice.Profile.ExecutablePath);
+    }
+
+    private void OnDeleteProfile(object sender, RoutedEventArgs e)
+    {
+        if (ProfileBox.SelectedItem is not ProfileChoice choice)
+        {
+            MessageBox.Show(this, "Выберите профиль.", "ResGuard", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (MessageBox.Show(
+                this,
+                $"Удалить профиль для {Path.GetFileName(choice.Profile.ExecutablePath)}?",
+                "ResGuard",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            ProfileCatalog catalog = ProfileStore.Load(_profilePath);
+            catalog = catalog with
+            {
+                Profiles = catalog.Profiles
+                    .Where(profile => !ProfileStore.PathEquals(profile.ExecutablePath, choice.Profile.ExecutablePath))
+                    .ToList(),
+            };
+            ProfileStore.Save(_profilePath, catalog);
+            RefreshProfiles();
+            Log($"Профиль удалён: {Path.GetFileName(choice.Profile.ExecutablePath)}.");
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            UnauthorizedAccessException or
+            System.Text.Json.JsonException)
+        {
+            Log($"Профиль не удалён: {ex.Message}");
+        }
+    }
+
+    private sealed record ProfileChoice(AppProfile Profile)
+    {
+        public override string ToString()
+        {
+            string name = Path.GetFileName(Profile.ExecutablePath);
+            string cpu = Profile.CpuPercent is double value
+                ? value.ToString("0.##", CultureInfo.InvariantCulture) + "%"
+                : "-";
+            string ram = Profile.RamMegabytes is ulong megabytes
+                ? megabytes.ToString(CultureInfo.InvariantCulture) + " MB"
+                : "-";
+            return $"{name} · {Profile.Category} · CPU {cpu} · RAM {ram}" +
+                (Profile.MonitorOnly ? " · monitor" : string.Empty);
+        }
+    }
+
+    private void UpdateLiveStats()
+    {
+        LaunchSession? session = _session;
+        if (session is null || session.IsStopped)
+        {
+            StatsText.Text = string.Empty;
+            _lastStatsSample = default;
+            return;
+        }
+
+        try
+        {
+            using Process process = Process.GetProcessById(session.ProcessId);
+            DateTime now = DateTime.UtcNow;
+            TimeSpan cpu = process.TotalProcessorTime;
+            double cpuPercent = 0;
+            if (_lastStatsSample != default)
+            {
+                double elapsedMs = (now - _lastStatsSample).TotalMilliseconds;
+                if (elapsedMs > 0)
+                {
+                    cpuPercent = (cpu - _lastStatsCpu).TotalMilliseconds / elapsedMs / Environment.ProcessorCount * 100.0;
+                }
+            }
+
+            _lastStatsCpu = cpu;
+            _lastStatsSample = now;
+
+            JobSnapshot snapshot = session.Snapshot();
+            string fps = string.Empty;
+            if (_hookChannel is not null)
+            {
+                try
+                {
+                    fps = $" · FPS {_hookChannel.Read().MeasuredFps:0.0}";
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+
+            StatsText.Text =
+                $"CPU {cpuPercent:0.0}% · RAM {process.WorkingSet64 / (1024.0 * 1024.0):0} MB · " +
+                $"процессов {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}{fps}";
+        }
+        catch (ArgumentException)
+        {
+            StatsText.Text = string.Empty;
+        }
+        catch (InvalidOperationException)
+        {
+            StatsText.Text = string.Empty;
+        }
+    }
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && StopButton.IsEnabled)
+        {
+            OnStop(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && StartButton.IsEnabled)
+        {
+            OnStart(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void OnCopyCommand(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            LaunchPlan plan = LaunchPlan.Create(BuildOptions(GetTargetPath()));
+            var builder = new StringBuilder("resguard launch ");
+            builder.Append(ProcessLauncher.QuoteArgument(plan.Options.ExecutablePath));
+            if (MonitorOnlyCheck.IsChecked == true)
+            {
+                builder.Append(" --monitor");
+            }
+
+            if (plan.AffinityRestricted)
+            {
+                builder.Append(" --cores ").Append(string.Join(',', plan.Options.CoreIndices));
+            }
+
+            if (plan.Options.CpuPercent is double cpu)
+            {
+                builder.Append(" --cpu-percent ").Append(cpu.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (plan.JobMemoryLimitBytes > 0)
+            {
+                builder.Append(" --ram-mb ")
+                    .Append((plan.JobMemoryLimitBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (plan.ProcessMemoryLimitBytes > 0)
+            {
+                builder.Append(" --process-memory-mb ")
+                    .Append((plan.ProcessMemoryLimitBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (plan.Priority is JobPriority priority)
+            {
+                builder.Append(" --priority ").Append(JobPriorityMap.ToCliValue(priority));
+            }
+
+            if (plan.Limits.KillOnJobClose)
+            {
+                builder.Append(" --kill-on-close");
+            }
+
+            Clipboard.SetText(builder.ToString());
+            Log($"Скопировано: {builder}");
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            IOException or
+            NotSupportedException or
+            InvalidOperationException or
+            System.Runtime.InteropServices.COMException)
+        {
+            Log($"Не скопировано: {ex.Message}");
+        }
+    }
+
+    private void OnExportLog(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Экспорт журнала",
+            Filter = "Текст (*.txt)|*.txt|Журнал (*.log)|*.log",
+            FileName = $"ResGuard-{DateTime.Now:yyyyMMdd-HHmmss}.log",
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, LogBox.Text);
+            Log($"Журнал экспортирован: {dialog.FileName}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "ResGuard", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async Task WaitForExitAsync(LaunchSession session)
     {
@@ -938,6 +1223,7 @@ public partial class MainWindow : Window
             ProfileCatalog catalog = ProfileStore.Load(_profilePath);
             ProfileStore.Save(_profilePath, ProfileStore.Upsert(catalog, profile));
             Log($"Профиль сохранён: {Path.GetFileName(plan.Options.ExecutablePath)}.");
+            RefreshProfiles();
         }
         catch (Exception ex) when (ex is
             IOException or

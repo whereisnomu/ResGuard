@@ -68,6 +68,12 @@ public sealed class JobObject : IDisposable
             limitFlags |= JobObjectLimitFlags.JobMemory;
         }
 
+        if (limits.ProcessMemoryLimitBytes > 0)
+        {
+            extended.ProcessMemoryLimit = checked((UIntPtr)(ulong)limits.ProcessMemoryLimitBytes);
+            limitFlags |= JobObjectLimitFlags.ProcessMemory;
+        }
+
         if (limits.KillOnJobClose)
         {
             limitFlags |= JobObjectLimitFlags.KillOnJobClose;

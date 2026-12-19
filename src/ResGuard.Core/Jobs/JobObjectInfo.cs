@@ -21,6 +21,7 @@ internal static class JobObjectLimitFlags
     internal const uint ActiveProcess = 0x0000_0008;
     internal const uint Affinity = 0x0000_0010;
     internal const uint PriorityClass = 0x0000_0020;
+    internal const uint ProcessMemory = 0x0000_0100;
     internal const uint JobMemory = 0x0000_0200;
     internal const uint DieOnUnhandledException = 0x0000_0400;
     internal const uint KillOnJobClose = 0x0000_2000;

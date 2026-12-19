@@ -353,6 +353,27 @@ dotnet run --project src/ResGuard.Cli -c Release -- launch notepad.exe --priorit
 - `--auto` (CLI) and the category selector (GUI) apply the detected category
   defaults. "Только мониторинг" launches without CPU/RAM/affinity limits while
   keeping the hook and overlay available.
+- GUI extras: saved-profile picker with delete, process-name filter, a live
+  CPU/RAM/process/FPS line, Ctrl+Enter to start, Esc to stop, "copy CLI command"
+  and log export.
+
+## CLI automation
+
+`resguard launch` additionally supports:
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | validate and print the plan without starting |
+| `--json` | JSONL `plan` and `result` records |
+| `--monitor` | no CPU/RAM/affinity limits, statistics only |
+| `--timeout <s>` | terminate the governed tree after the timeout |
+| `--stats-interval <s>` | print live job statistics every s seconds |
+| `--process-memory-mb <mb>` | per-process memory limit (minimum 512) |
+| `--auto` | apply software-category defaults when no limit is given |
+| `--priority <level>` | job priority class |
+
+`resguard version` prints the build version and
+`resguard presets match "<cpu name>"` maps a CPU name to a preset.
 - Critical system processes are refused. The anti-cheat guard also refuses
   attach to protected processes.
 

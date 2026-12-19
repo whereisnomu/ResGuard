@@ -15,6 +15,7 @@ internal static class CliApplication
         return args[0] switch
         {
             "help" or "-h" or "--help" => PrintHelpAndReturn(),
+            "version" or "--version" => PrintVersionAndReturn(),
             "calibrate" => CalibrateCommand.Run(args[1..]),
             "presets" => PresetsCommand.Run(args[1..]),
             "attach" => AttachCommand.Run(args[1..]),
@@ -43,6 +44,12 @@ internal static class CliApplication
         Console.WriteLine("  --new-console         Start the target in a new console window");
         Console.WriteLine("  --priority <level>    Job priority: idle, below-normal, normal, above-normal, high");
         Console.WriteLine("  --auto                Apply software-category defaults when no limit is given");
+        Console.WriteLine("  --monitor             Launch without CPU/RAM/affinity limits (statistics only)");
+        Console.WriteLine("  --process-memory-mb <mb>  Per-process memory limit (minimum 512)");
+        Console.WriteLine("  --timeout <seconds>   Stop the governed tree after the timeout");
+        Console.WriteLine("  --stats-interval <s>  Print live job statistics every s seconds");
+        Console.WriteLine("  --dry-run             Validate and print the plan without starting");
+        Console.WriteLine("  --json                Machine-readable plan/result lines (JSONL)");
         Console.WriteLine("  --working-dir <path>  Target working directory");
         Console.WriteLine("  --preset-file <path>  JSON preset catalog (default: presets.json)");
         Console.WriteLine("  --preset <name>       Apply a named preset; explicit options override it");
@@ -55,6 +62,12 @@ internal static class CliApplication
     private static int PrintHelpAndReturn()
     {
         PrintHelp();
+        return 0;
+    }
+
+    private static int PrintVersionAndReturn()
+    {
+        Console.WriteLine($"ResGuard {Version}");
         return 0;
     }
 }

@@ -12,6 +12,9 @@ public sealed record JobLimits
     /// <summary>Committed-memory limit for the whole job in bytes. Zero disables the limit.</summary>
     public long JobMemoryLimitBytes { get; init; }
 
+    /// <summary>Committed-memory limit for each process in bytes. Zero disables the limit.</summary>
+    public long ProcessMemoryLimitBytes { get; init; }
+
     /// <summary>When true, closing the last job handle terminates every process in the job.</summary>
     public bool KillOnJobClose { get; init; }
 

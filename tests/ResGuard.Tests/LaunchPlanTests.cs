@@ -42,6 +42,16 @@ internal static class LaunchPlanTests
                 new LaunchOptions { ExecutablePath = Path.Combine(Path.GetTempPath(), "resguard-missing.exe") }));
         });
 
+        runner.Run("plan: per-process memory limit uses the same 512 MB floor", () =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => LaunchPlan.Create(
+                new LaunchOptions { ExecutablePath = CmdExe, ProcessMemoryMegabytes = 511 }));
+            LaunchPlan plan = LaunchPlan.Create(
+                new LaunchOptions { ExecutablePath = CmdExe, ProcessMemoryMegabytes = 512 });
+            Assert.Equal(512L * 1024 * 1024, plan.ProcessMemoryLimitBytes);
+            Assert.Equal(512L * 1024 * 1024, plan.Limits.ProcessMemoryLimitBytes);
+        });
+
         runner.Run("plan: affinity and rate are derived from the selected cores", () =>
         {
             int total = Environment.ProcessorCount;

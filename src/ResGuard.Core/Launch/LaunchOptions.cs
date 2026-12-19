@@ -17,6 +17,9 @@ public sealed record LaunchOptions
     /// <summary>Job committed-memory limit in MiB (minimum 512). Null disables the limit.</summary>
     public ulong? RamMegabytes { get; init; }
 
+    /// <summary>Per-process committed-memory limit in MiB (minimum 512). Null disables the limit.</summary>
+    public ulong? ProcessMemoryMegabytes { get; init; }
+
     public bool KillOnJobClose { get; init; }
 
     public bool CreateNewConsole { get; init; }

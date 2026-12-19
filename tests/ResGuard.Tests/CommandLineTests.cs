@@ -61,5 +61,25 @@ internal static class CommandLineTests
         {
             Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\a.exe", @"C:\b.exe"]));
         });
+
+        runner.Run("cli: parses automation flags", () =>
+        {
+            LaunchArguments parsed = LaunchArguments.Parse(
+            [
+                @"C:\x.exe", "--dry-run", "--monitor", "--json",
+                "--timeout", "30", "--process-memory-mb", "768", "--stats-interval", "2",
+            ]);
+
+            Assert.True(parsed.DryRun && parsed.Monitor && parsed.Json, "Boolean flags should be set.");
+            Assert.Equal(30, parsed.TimeoutSeconds!.Value);
+            Assert.Equal(768UL, parsed.ProcessMemoryMegabytes!.Value);
+            Assert.Equal(2, parsed.StatsIntervalSeconds!.Value);
+        });
+
+        runner.Run("cli: rejects non-positive timeout and stats interval", () =>
+        {
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--timeout", "0"]));
+            Assert.Throws<ArgumentException>(() => LaunchArguments.Parse([@"C:\x.exe", "--stats-interval", "0"]));
+        });
     }
 }

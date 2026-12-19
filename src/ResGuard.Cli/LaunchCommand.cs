@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using ResGuard.Core.Host;
 using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
@@ -26,27 +29,119 @@ internal static class LaunchCommand
         LaunchOptions options = BuildOptions(parsed);
         LaunchPlan plan = LaunchPlan.Create(options);
         SoftwareInfo software = SoftwareDetector.Detect(plan.Options.ExecutablePath);
-        Console.WriteLine($"Detected          : {software.Summary}");
-        PrintPlan(plan);
+
+        if (!parsed.Json)
+        {
+            Console.WriteLine($"Detected          : {software.Summary}");
+            PrintPlan(plan);
+        }
+
+        if (parsed.DryRun)
+        {
+            if (parsed.Json)
+            {
+                PrintPlanJson(plan, software);
+            }
+            else
+            {
+                Console.WriteLine("Dry run: target was not started.");
+            }
+
+            return 0;
+        }
+
+        if (parsed.Json)
+        {
+            PrintPlanJson(plan, software);
+        }
 
         using LaunchResult result = ProcessLauncher.Start(plan);
-        Console.WriteLine($"Started target as PID {result.ProcessId}.");
-        return WaitForExit(result, plan.Limits.KillOnJobClose);
+        if (!parsed.Json)
+        {
+            Console.WriteLine($"Started target as PID {result.ProcessId}.");
+        }
+
+        int exitCode = WaitForExit(
+            result,
+            plan.Limits.KillOnJobClose,
+            parsed.TimeoutSeconds,
+            parsed.StatsIntervalSeconds,
+            parsed.Json);
+
+        if (parsed.Json)
+        {
+            PrintResultJson(result, exitCode);
+        }
+
+        return exitCode;
     }
 
-    internal static int WaitForExit(LaunchResult result, bool killOnJobClose)
+    internal static int WaitForExit(
+        LaunchResult result,
+        bool killOnJobClose,
+        int? timeoutSeconds = null,
+        int? statsIntervalSeconds = null,
+        bool quiet = false)
     {
-        Console.WriteLine(killOnJobClose
-            ? "Press Ctrl+C to terminate the governed process tree."
-            : "Press Ctrl+C to release the limits and leave the target running.");
-        Console.WriteLine();
+        if (!quiet)
+        {
+            Console.WriteLine(killOnJobClose
+                ? "Press Ctrl+C to terminate the governed process tree."
+                : "Press Ctrl+C to release the limits and leave the target running.");
+            Console.WriteLine();
+        }
 
         using var cancellation = new ConsoleCancellation(result, killOnJobClose);
-        result.WaitForExit();
-        int exitCode = result.ExitCode;
+        var elapsed = Stopwatch.StartNew();
+        TimeSpan? timeout = timeoutSeconds is int seconds ? TimeSpan.FromSeconds(seconds) : null;
+        TimeSpan? interval = statsIntervalSeconds is int stats ? TimeSpan.FromSeconds(stats) : null;
+        TimeSpan lastStats = TimeSpan.Zero;
+        bool timedOut = false;
 
-        PrintSnapshot(result.Snapshot());
-        Console.WriteLine($"Target exited with code {exitCode}.");
+        while (!result.HasExited)
+        {
+            if (timeout is { } limit && elapsed.Elapsed >= limit)
+            {
+                timedOut = true;
+                if (!quiet)
+                {
+                    Console.WriteLine($"Timeout {limit.TotalSeconds:0} s reached; terminating the governed tree.");
+                }
+
+                try
+                {
+                    result.Terminate(124);
+                }
+                catch (Win32Exception)
+                {
+                    // The tree may have exited at the same moment.
+                }
+
+                break;
+            }
+
+            if (interval is { } period && elapsed.Elapsed - lastStats >= period)
+            {
+                lastStats = elapsed.Elapsed;
+                if (!quiet)
+                {
+                    PrintLiveStats(result.Snapshot(), elapsed.Elapsed);
+                }
+            }
+
+            result.WaitForExit(TimeSpan.FromMilliseconds(250));
+        }
+
+        result.WaitForExit(TimeSpan.FromSeconds(5));
+        int exitCode = timedOut ? 124 : result.ExitCode;
+        if (!quiet)
+        {
+            PrintSnapshot(result.Snapshot());
+            Console.WriteLine(timedOut
+                ? "Target was stopped by the timeout."
+                : $"Target exited with code {exitCode}.");
+        }
+
         return exitCode;
     }
 
@@ -66,6 +161,7 @@ internal static class LaunchCommand
         int? coreCount = parsed.CoreCount;
         double? cpuPercent = parsed.CpuPercent;
         ulong? ramMegabytes = parsed.RamMegabytes;
+        ulong? processMemoryMegabytes = parsed.ProcessMemoryMegabytes;
 
         if (preset is not null)
         {
@@ -104,6 +200,7 @@ internal static class LaunchCommand
             coreCount is null &&
             cpuPercent is null &&
             ramMegabytes is null &&
+            processMemoryMegabytes is null &&
             preset is null)
         {
             SoftwareInfo info = SoftwareDetector.Detect(parsed.ExecutablePath!);
@@ -130,10 +227,20 @@ internal static class LaunchCommand
             }
         }
 
+        if (parsed.Monitor)
+        {
+            cores = null;
+            coreCount = null;
+            cpuPercent = null;
+            ramMegabytes = null;
+            processMemoryMegabytes = null;
+        }
+
         if (cores is not null && coreCount is not null)
         {
             throw new ArgumentException("Both Cores and CoreCount are configured; the preset file is invalid.");
         }
+
         IReadOnlyList<int> coreIndices;
         if (cores is not null)
         {
@@ -155,6 +262,7 @@ internal static class LaunchCommand
             CoreIndices = coreIndices,
             CpuPercent = cpuPercent,
             RamMegabytes = ramMegabytes,
+            ProcessMemoryMegabytes = processMemoryMegabytes,
             KillOnJobClose = parsed.KillOnClose,
             CreateNewConsole = parsed.NewConsole,
             WorkingDirectory = parsed.WorkingDirectory,
@@ -193,6 +301,9 @@ internal static class LaunchCommand
         Console.WriteLine(plan.JobMemoryLimitBytes > 0
             ? $"RAM limit         : {plan.JobMemoryLimitBytes / (1024.0 * 1024.0):0.#} MiB"
             : "RAM limit         : none");
+        Console.WriteLine(plan.ProcessMemoryLimitBytes > 0
+            ? $"Process RAM limit : {plan.ProcessMemoryLimitBytes / (1024.0 * 1024.0):0.#} MiB"
+            : "Process RAM limit : none");
         Console.WriteLine($"Kill on close     : {(plan.Limits.KillOnJobClose ? "yes" : "no")}");
         if (plan.Priority is JobPriority priority)
         {
@@ -207,5 +318,59 @@ internal static class LaunchCommand
         Console.WriteLine($"Job CPU time      : {snapshot.TotalCpuTime:hh\\:mm\\:ss\\.fff}");
         Console.WriteLine($"Peak job memory   : {snapshot.PeakJobMemoryUsed / (1024.0 * 1024.0):0.#} MiB");
         Console.WriteLine($"Processes         : {snapshot.TotalProcesses} total, {snapshot.ActiveProcesses} active");
+    }
+
+    private static void PrintLiveStats(JobSnapshot snapshot, TimeSpan elapsed)
+    {
+        Console.WriteLine(
+            $"[{elapsed:hh\\:mm\\:ss}] CPU {snapshot.TotalCpuTime.TotalSeconds:0.0}s | " +
+            $"peak RAM {snapshot.PeakJobMemoryUsed / (1024.0 * 1024.0):0} MB | " +
+            $"processes {snapshot.ActiveProcesses}/{snapshot.TotalProcesses}");
+    }
+
+    private static void PrintPlanJson(LaunchPlan plan, SoftwareInfo software)
+    {
+        var payload = new
+        {
+            type = "plan",
+            target = plan.Options.ExecutablePath,
+            software = new
+            {
+                name = software.DisplayName,
+                publisher = software.CompanyName,
+                version = software.FileVersion,
+                category = software.Category.ToString(),
+            },
+            cores = plan.Options.CoreIndices,
+            affinityMask = plan.AffinityRestricted
+                ? "0x" + plan.Limits.AffinityMask.ToUInt64().ToString("X", CultureInfo.InvariantCulture)
+                : null,
+            cpuPercent = plan.Options.CpuPercent,
+            cpuRateHundredths = plan.CpuRateHundredths,
+            ramMegabytes = plan.JobMemoryLimitBytes > 0 ? plan.JobMemoryLimitBytes / (1024 * 1024) : (long?)null,
+            processMemoryMegabytes = plan.ProcessMemoryLimitBytes > 0
+                ? plan.ProcessMemoryLimitBytes / (1024 * 1024)
+                : (long?)null,
+            priority = plan.Priority?.ToString(),
+            killOnClose = plan.Limits.KillOnJobClose,
+        };
+
+        Console.WriteLine(JsonSerializer.Serialize(payload));
+    }
+
+    private static void PrintResultJson(LaunchResult result, int exitCode)
+    {
+        JobSnapshot snapshot = result.Snapshot();
+        var payload = new
+        {
+            type = "result",
+            exitCode,
+            cpuSeconds = Math.Round(snapshot.TotalCpuTime.TotalSeconds, 3),
+            peakJobMemoryMegabytes = Math.Round(snapshot.PeakJobMemoryUsed / (1024.0 * 1024.0), 1),
+            totalProcesses = snapshot.TotalProcesses,
+            timedOut = exitCode == 124,
+        };
+
+        Console.WriteLine(JsonSerializer.Serialize(payload));
     }
 }

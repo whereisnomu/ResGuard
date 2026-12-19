@@ -26,6 +26,18 @@ internal sealed class LaunchArguments
 
     public bool Auto { get; private set; }
 
+    public bool DryRun { get; private set; }
+
+    public bool Monitor { get; private set; }
+
+    public bool Json { get; private set; }
+
+    public int? TimeoutSeconds { get; private set; }
+
+    public ulong? ProcessMemoryMegabytes { get; private set; }
+
+    public int? StatsIntervalSeconds { get; private set; }
+
     public string? WorkingDirectory { get; private set; }
 
     public string? PresetFile { get; private set; }
@@ -106,6 +118,24 @@ internal sealed class LaunchArguments
                 case "--auto":
                     parsed.Auto = true;
                     break;
+                case "--dry-run":
+                    parsed.DryRun = true;
+                    break;
+                case "--monitor":
+                    parsed.Monitor = true;
+                    break;
+                case "--json":
+                    parsed.Json = true;
+                    break;
+                case "--timeout":
+                    parsed.TimeoutSeconds = ParseInt(Value(), name);
+                    break;
+                case "--process-memory-mb":
+                    parsed.ProcessMemoryMegabytes = ParseULong(Value(), name);
+                    break;
+                case "--stats-interval":
+                    parsed.StatsIntervalSeconds = ParseInt(Value(), name);
+                    break;
                 case "--working-dir":
                     parsed.WorkingDirectory = Value();
                     break;
@@ -145,6 +175,16 @@ internal sealed class LaunchArguments
         if (parsed.PresetFile is not null && parsed.PresetName is null)
         {
             throw new ArgumentException("Option '--preset-file' requires '--preset'.");
+        }
+
+        if (parsed.TimeoutSeconds is <= 0)
+        {
+            throw new ArgumentException("Option '--timeout' must be a positive number of seconds.");
+        }
+
+        if (parsed.StatsIntervalSeconds is <= 0)
+        {
+            throw new ArgumentException("Option '--stats-interval' must be a positive number of seconds.");
         }
 
         return parsed;

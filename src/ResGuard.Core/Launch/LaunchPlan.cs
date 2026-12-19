@@ -22,6 +22,8 @@ public sealed record LaunchPlan
 
     public required long JobMemoryLimitBytes { get; init; }
 
+    public required long ProcessMemoryLimitBytes { get; init; }
+
     public required JobPriority? Priority { get; init; }
 
     public double EffectivePercentOfSystem => CpuRateHundredths / 100.0;
@@ -76,12 +78,14 @@ public sealed record LaunchPlan
 
         uint cpuRate = ResolveCpuRate(options.CpuPercent, selectedCoreCount, totalLogicalProcessors);
         long jobMemoryLimitBytes = ResolveMemoryLimit(options.RamMegabytes);
+        long processMemoryLimitBytes = ResolveMemoryLimit(options.ProcessMemoryMegabytes);
 
         var limits = new JobLimits
         {
             AffinityMask = affinityMask,
             CpuRateHundredths = cpuRate,
             JobMemoryLimitBytes = jobMemoryLimitBytes,
+            ProcessMemoryLimitBytes = processMemoryLimitBytes,
             KillOnJobClose = options.KillOnJobClose,
             PriorityClass = options.Priority is JobPriority priority ? JobPriorityMap.ToWin32(priority) : 0,
         };
@@ -100,6 +104,7 @@ public sealed record LaunchPlan
             CpuLimited = cpuRate > 0,
             CpuRateHundredths = cpuRate,
             JobMemoryLimitBytes = jobMemoryLimitBytes,
+            ProcessMemoryLimitBytes = processMemoryLimitBytes,
             Priority = options.Priority,
         };
     }
@@ -132,25 +137,25 @@ public sealed record LaunchPlan
         return LimitPolicy.ToWindowsCpuRate(percent, selectedCoreCount, totalLogicalProcessors);
     }
 
-    private static long ResolveMemoryLimit(ulong? ramMegabytes)
+    private static long ResolveMemoryLimit(ulong? megabytes)
     {
-        if (ramMegabytes is not ulong megabytes)
+        if (megabytes is not ulong value)
         {
             return 0;
         }
 
-        if (megabytes < LimitPolicy.MinimumRamMegabytes)
+        if (value < LimitPolicy.MinimumRamMegabytes)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(ramMegabytes),
-                megabytes,
-                $"RAM limit must be at least {LimitPolicy.MinimumRamMegabytes} MB to keep the Windows shell responsive.");
+                nameof(megabytes),
+                value,
+                $"Memory limit must be at least {LimitPolicy.MinimumRamMegabytes} MB to keep the Windows shell responsive.");
         }
 
-        ulong bytes = LimitPolicy.RamMegabytesToBytes(megabytes);
+        ulong bytes = LimitPolicy.RamMegabytesToBytes(value);
         if (bytes > long.MaxValue)
         {
-            throw new ArgumentOutOfRangeException(nameof(ramMegabytes), megabytes, "RAM limit is too large.");
+            throw new ArgumentOutOfRangeException(nameof(megabytes), value, "Memory limit is too large.");
         }
 
         return (long)bytes;
