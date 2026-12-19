@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private readonly List<CheckBox> _coreCheckBoxes = [];
     private readonly DispatcherTimer _statsTimer;
     private string _presetPath = string.Empty;
+    private PresetCatalog? _presetCatalog;
     private List<ProcessChoice> _allProcessChoices = [];
     private List<GpuAdapter> _gpuAdapters = [];
     private MemoryStatus? _memoryStatus;
@@ -512,10 +513,12 @@ public partial class MainWindow : Window
             }
 
             PresetCatalog catalog = PresetStore.Load(_presetPath);
+            _presetCatalog = catalog;
             _suppressPresetChange = true;
             PerformancePresetBox.ItemsSource = catalog.PerformancePresets;
             PerformancePresetBox.SelectedIndex = -1;
             _suppressPresetChange = false;
+            RefreshHardwarePresets();
         }
         catch (Exception ex) when (ex is
             IOException or
@@ -614,6 +617,73 @@ public partial class MainWindow : Window
         {
             Log($"Импорт пресетов не удался: {ex.Message}");
         }
+    }
+
+    private void RefreshHardwarePresets()
+    {
+        if (_presetCatalog is null || HardwarePresetBox is null || EraFilterBox is null || PresetSearchBox is null)
+        {
+            return;
+        }
+
+        (int? Min, int? Max) range = EraFilterBox.SelectedIndex switch
+        {
+            1 => (null, 2009),
+            2 => (2010, 2014),
+            3 => (2015, 2019),
+            4 => (2020, null),
+            _ => (null, null),
+        };
+
+        IReadOnlyList<ResourcePreset> filtered =
+            _presetCatalog.FilterPresets(PresetSearchBox.Text, range.Min, range.Max);
+
+        _suppressPresetChange = true;
+        HardwarePresetBox.ItemsSource = filtered.Select(preset => new HardwarePresetChoice(preset)).ToList();
+        HardwarePresetBox.SelectedIndex = -1;
+        _suppressPresetChange = false;
+    }
+
+    private void OnEraFilterChanged(object sender, SelectionChangedEventArgs e) => RefreshHardwarePresets();
+
+    private void OnPresetSearchChanged(object sender, TextChangedEventArgs e) => RefreshHardwarePresets();
+
+    private void OnHardwarePresetSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressPresetChange || _presetCatalog is null ||
+            HardwarePresetBox.SelectedItem is not HardwarePresetChoice choice)
+        {
+            return;
+        }
+
+        ResourcePreset preset = choice.Preset;
+        double score = _presetCatalog.EstimatedScore(preset) ?? 100;
+        int processors = Environment.ProcessorCount;
+        int presetThreads = Math.Max(1, Math.Min(preset.Threads ?? processors, processors));
+        ulong machineRam = _memoryStatus?.TotalMegabytes ?? SystemInfo.GetTotalRamMegabytes();
+        ulong presetRam = Math.Min(preset.TypicalRamMegabytes ?? machineRam, machineRam);
+
+        PresetRecommendation recommendation = PresetAdvisor.Recommend(score, presetThreads, presetRam, preset.Name);
+        int cores = Math.Min(recommendation.CoreCount, processors);
+        foreach (CheckBox checkBox in _coreCheckBoxes)
+        {
+            checkBox.IsChecked = (int)checkBox.Tag < cores;
+        }
+
+        CpuSlider.Value = Math.Clamp(recommendation.CpuPercent, CpuSlider.Minimum, CpuSlider.Maximum);
+        RamSlider.Value = Math.Clamp((double)recommendation.RamMegabytes, RamSlider.Minimum, RamSlider.Maximum);
+        Log(
+            $"Пресет '{preset.Name}': {preset.Year?.ToString(CultureInfo.InvariantCulture) ?? "?"} · " +
+            $"{preset.CpuMatch ?? "?"} + {preset.Gpu ?? "?"} -> {cores} ядер, " +
+            $"CPU {recommendation.CpuPercent.ToString("0.##", CultureInfo.InvariantCulture)}%, " +
+            $"RAM {recommendation.RamMegabytes.ToString(CultureInfo.InvariantCulture)} МБ.");
+    }
+
+    private sealed record HardwarePresetChoice(ResourcePreset Preset)
+    {
+        public string Label =>
+            $"{Preset.Year?.ToString(CultureInfo.InvariantCulture) ?? "?"} · " +
+            $"{Preset.CpuMatch ?? Preset.Name} · {Preset.Gpu ?? "?"}";
     }
 
     private void OnPerformancePresetChanged(object sender, SelectionChangedEventArgs e)

@@ -213,6 +213,11 @@ public static class PresetStore
                 $"Preset '{preset.Name}': typical RAM must be at least {LimitPolicy.MinimumRamMegabytes} MB.");
         }
 
+        if (preset.Year is int year && (year < 1990 || year > 2100))
+        {
+            throw new InvalidDataException($"Preset '{preset.Name}': year must be in 1990..2100.");
+        }
+
         if (preset.ReferencePassmarkSingleThread is double reference && !(reference > 0))
         {
             throw new InvalidDataException($"Preset '{preset.Name}': reference PassMark value must be positive.");

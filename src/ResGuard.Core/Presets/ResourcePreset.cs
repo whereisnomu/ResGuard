@@ -11,6 +11,12 @@ public sealed record ResourcePreset
 
     public string? Description { get; init; }
 
+    /// <summary>Approximate release year of the hardware, used for era filters.</summary>
+    public int? Year { get; init; }
+
+    /// <summary>Representative GPU of the configuration, used for search.</summary>
+    public string? Gpu { get; init; }
+
     /// <summary>Substring matched against the marketing CPU name, e.g. "Celeron N4020".</summary>
     public string? CpuMatch { get; init; }
 

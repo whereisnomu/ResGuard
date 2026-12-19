@@ -345,6 +345,30 @@
                                     <Button Content="Экспорт пресетов" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="OnExportPresets" />
                                 </StackPanel>
 
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="240" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock VerticalAlignment="Center" Text="Эпоха:" />
+                                    <ComboBox x:Name="EraFilterBox" Grid.Column="1" Height="28" Margin="8,0,0,0"
+                                              SelectedIndex="0" SelectionChanged="OnEraFilterChanged">
+                                        <ComboBoxItem Content="Все эпохи" />
+                                        <ComboBoxItem Content="до 2010" />
+                                        <ComboBoxItem Content="2010–2014" />
+                                        <ComboBoxItem Content="2015–2019" />
+                                        <ComboBoxItem Content="2020+" />
+                                    </ComboBox>
+                                    <TextBox x:Name="PresetSearchBox" Grid.Column="2" Height="28" Margin="8,0,0,0"
+                                             ToolTip="Поиск по CPU, GPU или описанию"
+                                             TextChanged="OnPresetSearchChanged" />
+                                    <ComboBox x:Name="HardwarePresetBox" Grid.Column="3" Height="28" Margin="8,0,0,0"
+                                              DisplayMemberPath="Label" ToolTip="Применить пресет эпохи"
+                                              SelectionChanged="OnHardwarePresetSelected" />
+                                </Grid>
+
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="120" />

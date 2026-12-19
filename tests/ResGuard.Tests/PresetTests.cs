@@ -158,6 +158,24 @@ internal static class PresetTests
             Assert.True(merged.Anchor is not null, "The existing anchor should be preserved.");
         });
 
+        runner.Run("presets: era and text filters", () =>
+        {
+            PresetCatalog catalog = PresetStore.Load("presets.json");
+            IReadOnlyList<ResourcePreset> old = catalog.FilterPresets(null, null, 2010);
+            Assert.True(old.Count >= 1, "There should be pre-2010 hardware.");
+            Assert.True(old.All(preset => preset.Year <= 2010), "The year filter must hold.");
+
+            IReadOnlyList<ResourcePreset> nvidia = catalog.FilterPresets("GTX", null, null);
+            Assert.True(nvidia.Count >= 1, "The GTX preset should be searchable.");
+            Assert.True(
+                nvidia.Any(preset => preset.Gpu?.Contains("GTX", StringComparison.OrdinalIgnoreCase) == true),
+                "Search must match GPU text.");
+
+            Assert.True(
+                catalog.FilterPresets("definitely-no-such-gpu", null, null).Count == 0,
+                "An unknown search must return nothing.");
+        });
+
         runner.Run("presets: shipped database loads and covers 15 weak configurations", () =>
         {
             PresetCatalog catalog = PresetStore.Load("presets.json");

@@ -19,6 +19,40 @@ public sealed record PresetCatalog
             preset => string.Equals(preset.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Filters hardware presets by free text (CPU, GPU, description) and an inclusive year range.</summary>
+    public IReadOnlyList<ResourcePreset> FilterPresets(string? search, int? minYear, int? maxYear)
+    {
+        IEnumerable<ResourcePreset> query = Presets;
+
+        if (minYear is int minimum)
+        {
+            query = query.Where(preset => preset.Year is int year && year >= minimum);
+        }
+
+        if (maxYear is int maximum)
+        {
+            query = query.Where(preset => preset.Year is int year && year <= maximum);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string text = search.Trim();
+            query = query.Where(preset =>
+                Contains(preset.Name, text) ||
+                Contains(preset.CpuMatch, text) ||
+                Contains(preset.Gpu, text) ||
+                Contains(preset.Description, text));
+        }
+
+        return query
+            .OrderBy(preset => preset.Year ?? int.MaxValue)
+            .ThenBy(preset => preset.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool Contains(string? value, string text) =>
+        value is not null && value.Contains(text, StringComparison.OrdinalIgnoreCase);
+
     public ResourcePreset? Find(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
