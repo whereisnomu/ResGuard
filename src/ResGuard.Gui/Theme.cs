@@ -3,38 +3,71 @@ using System.Windows.Media;
 
 namespace ResGuard.Gui;
 
-/// <summary>Swaps the dynamic brush resources between the light and dark palettes.</summary>
+internal enum ThemeKind
+{
+    Light,
+    Dark,
+    Retro,
+}
+
+/// <summary>Swaps the dynamic brush resources between the light, dark and retro palettes.</summary>
 internal static class Theme
 {
-    public static void Apply(ResourceDictionary resources, bool dark)
+    public static void Apply(ResourceDictionary resources, ThemeKind theme)
     {
         ArgumentNullException.ThrowIfNull(resources);
 
-        Set(resources, "AppBackground", dark ? "#111318" : "#F5F6F8");
-        Set(resources, "CardBackground", dark ? "#1B1E24" : "#FFFFFF");
-        Set(resources, "CardBorder", dark ? "#2A2F38" : "#E3E6EA");
-        Set(resources, "PrimaryText", dark ? "#E8EAED" : "#111827");
-        Set(resources, "SecondaryText", dark ? "#A0A6B0" : "#6B7280");
-        Set(resources, "Accent", dark ? "#4C8DFF" : "#2D6CDF");
-        Set(resources, "AccentText", dark ? "#0B0D10" : "#FFFFFF");
-        Set(resources, "SecondaryButtonBackground", dark ? "#262B33" : "#EEF1F5");
-        Set(resources, "SecondaryButtonHover", dark ? "#303641" : "#E2E7EE");
-        Set(resources, "SecondaryButtonText", dark ? "#E8EAED" : "#1F2937");
-        Set(resources, "InputBackground", dark ? "#14171C" : "#FFFFFF");
-        Set(resources, "InputForeground", dark ? "#E8EAED" : "#111827");
-        Set(resources, "InputBorder", dark ? "#38404C" : "#C9CED6");
-        Set(resources, "LogBackground", dark ? "#0E1116" : "#FAFAFA");
-        Set(resources, "LogForeground", dark ? "#C9D1D9" : "#1F2937");
-        Set(resources, "WarningBackground", dark ? "#3A2F14" : "#FFF4CE");
-        Set(resources, "WarningBorder", dark ? "#6B5620" : "#E0C060");
-        Set(resources, "StatusBackground", dark ? "#173A1F" : "#E8F5E9");
-        Set(resources, "StatusForeground", dark ? "#7BD88F" : "#2E7D32");
-        Set(resources, "TabSelectedBackground", dark ? "#1B1E24" : "#FFFFFF");
-        Set(resources, "TabHoverBackground", dark ? "#242A33" : "#F0F2F5");
+        Set(resources, theme, "AppBackground", "#F5F6F8", "#111318", "#050805");
+        Set(resources, theme, "CardBackground", "#FFFFFF", "#1B1E24", "#0A120B");
+        Set(resources, theme, "CardBorder", "#E3E6EA", "#2A2F38", "#1F3A24");
+        Set(resources, theme, "PrimaryText", "#111827", "#E8EAED", "#B7FFC0");
+        Set(resources, theme, "SecondaryText", "#6B7280", "#A0A6B0", "#6FBF7A");
+        Set(resources, theme, "Accent", "#2D6CDF", "#4C8DFF", "#00C853");
+        Set(resources, theme, "AccentText", "#FFFFFF", "#0B0D10", "#051005");
+        Set(resources, theme, "SecondaryButtonBackground", "#EEF1F5", "#262B33", "#122016");
+        Set(resources, theme, "SecondaryButtonHover", "#E2E7EE", "#303641", "#1B3020");
+        Set(resources, theme, "SecondaryButtonText", "#1F2937", "#E8EAED", "#B7FFC0");
+        Set(resources, theme, "InputBackground", "#FFFFFF", "#14171C", "#060D07");
+        Set(resources, theme, "InputForeground", "#111827", "#E8EAED", "#B7FFC0");
+        Set(resources, theme, "InputBorder", "#C9CED6", "#38404C", "#2A5233");
+        Set(resources, theme, "LogBackground", "#FAFAFA", "#0E1116", "#030603");
+        Set(resources, theme, "LogForeground", "#1F2937", "#C9D1D9", "#7DFF8E");
+        Set(resources, theme, "WarningBackground", "#FFF4CE", "#3A2F14", "#2A2108");
+        Set(resources, theme, "WarningBorder", "#E0C060", "#6B5620", "#7A6410");
+        Set(resources, theme, "StatusBackground", "#E8F5E9", "#173A1F", "#0F2A14");
+        Set(resources, theme, "StatusForeground", "#2E7D32", "#7BD88F", "#6BFF7A");
+        Set(resources, theme, "TabSelectedBackground", "#FFFFFF", "#1B1E24", "#0A120B");
+        Set(resources, theme, "TabHoverBackground", "#F0F2F5", "#242A33", "#122016");
     }
 
-    private static void Set(ResourceDictionary resources, string key, string color)
+    public static string Label(ThemeKind theme) => theme switch
     {
+        ThemeKind.Dark => "Тема: тёмная",
+        ThemeKind.Retro => "Тема: ретро",
+        _ => "Тема: светлая",
+    };
+
+    public static ThemeKind Next(ThemeKind theme) => theme switch
+    {
+        ThemeKind.Light => ThemeKind.Dark,
+        ThemeKind.Dark => ThemeKind.Retro,
+        _ => ThemeKind.Light,
+    };
+
+    private static void Set(
+        ResourceDictionary resources,
+        ThemeKind theme,
+        string key,
+        string light,
+        string dark,
+        string retro)
+    {
+        string color = theme switch
+        {
+            ThemeKind.Dark => dark,
+            ThemeKind.Retro => retro,
+            _ => light,
+        };
         resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
     }
 }

@@ -4,7 +4,7 @@ namespace ResGuard.Gui;
 
 public sealed class App : Application
 {
-    public static bool StartupDarkTheme { get; private set; }
+    internal static ThemeKind StartupTheme { get; private set; } = ThemeKind.Light;
 
     [STAThread]
     public static int Main(string[] args)
@@ -22,7 +22,12 @@ public sealed class App : Application
         int themeIndex = Array.IndexOf(args, "--theme");
         if (themeIndex >= 0 && themeIndex + 1 < args.Length)
         {
-            StartupDarkTheme = string.Equals(args[themeIndex + 1], "dark", StringComparison.OrdinalIgnoreCase);
+            StartupTheme = args[themeIndex + 1].ToUpperInvariant() switch
+            {
+                "DARK" => ThemeKind.Dark,
+                "RETRO" => ThemeKind.Retro,
+                _ => ThemeKind.Light,
+            };
         }
 
         var app = new App();

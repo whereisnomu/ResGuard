@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Navigation;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -47,18 +48,14 @@ public partial class MainWindow : Window
     private bool _suppressCategoryChange;
     private bool _suppressProfileSelection;
     private bool _suppressPresetChange;
-    private bool _darkTheme;
+    private ThemeKind _theme = ThemeKind.Light;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        if (App.StartupDarkTheme)
-        {
-            _darkTheme = true;
-            Theme.Apply(Resources, dark: true);
-            ThemeButton.Content = "Светлая тема";
-        }
+        _theme = App.StartupTheme;
+        ApplyTheme(_theme);
 
         SessionsList.ItemsSource = _sessions;
         _presetPath = ResolvePresetPath();
@@ -781,9 +778,17 @@ public partial class MainWindow : Window
 
     private void OnToggleTheme(object sender, RoutedEventArgs e)
     {
-        _darkTheme = !_darkTheme;
-        Theme.Apply(Resources, _darkTheme);
-        ThemeButton.Content = _darkTheme ? "Светлая тема" : "Тёмная тема";
+        _theme = Theme.Next(_theme);
+        ApplyTheme(_theme);
+    }
+
+    private void ApplyTheme(ThemeKind theme)
+    {
+        Theme.Apply(Resources, theme);
+        FontFamily = theme == ThemeKind.Retro
+            ? new FontFamily("Consolas")
+            : SystemFonts.MessageFontFamily;
+        ThemeButton.Content = Theme.Label(theme);
     }
 
     private void OnOpenAuthor(object sender, RequestNavigateEventArgs e)
