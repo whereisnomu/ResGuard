@@ -430,7 +430,8 @@
                                     <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="RAM, МБ:" />
                                     <Slider x:Name="RamSlider" Grid.Row="1" Grid.Column="1" Minimum="512"
                                             Maximum="16384" Value="1024" TickFrequency="512" VerticalAlignment="Center"
-                                            Margin="0,6" ValueChanged="OnRamSliderChanged" />
+                                            Margin="0,6" ToolTip="Лимит памяти Job Object, максимум по объёму физической RAM"
+                                            ValueChanged="OnRamSliderChanged" />
                                     <TextBlock x:Name="RamValueText" Grid.Row="1" Grid.Column="2"
                                                VerticalAlignment="Center" Margin="8,0,0,0" Text="1024 МБ" />
                                 </Grid>

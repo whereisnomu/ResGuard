@@ -104,6 +104,8 @@ internal static class HardwareTests
             Assert.Equal("x64", PeInspector.Describe(PeArchitecture.X64));
             Assert.Equal("unknown", PeInspector.Describe(PeArchitecture.Unknown));
             Assert.Equal("1234", PowerProfile.NameFor("1234"));
+            Assert.Equal("x86 (32-bit)", PeInspector.Describe(PeArchitecture.X86));
+            Assert.Equal("ARM64", PeInspector.Describe(PeArchitecture.Arm64));
         });
 
         runner.Run("hardware: GPU PCI ids are parsed", () =>
