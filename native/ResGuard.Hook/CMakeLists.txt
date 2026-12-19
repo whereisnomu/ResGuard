@@ -19,7 +19,7 @@ target_compile_definitions(ResGuard.Hook PRIVATE
     UNICODE
     _UNICODE
 )
-target_link_libraries(ResGuard.Hook PRIVATE d3d11 dxgi winmm)
+target_link_libraries(ResGuard.Hook PRIVATE d3d11 d3d9 dxgi winmm)
 
 if(MSVC)
     target_compile_options(ResGuard.Hook PRIVATE /W4 /permissive- /EHsc)
@@ -38,7 +38,7 @@ target_compile_definitions(ResGuard.HookTest PRIVATE
     UNICODE
     _UNICODE
 )
-target_link_libraries(ResGuard.HookTest PRIVATE d3d11 dxgi)
+target_link_libraries(ResGuard.HookTest PRIVATE d3d11 d3d9 dxgi)
 
 if(MSVC)
     target_compile_options(ResGuard.HookTest PRIVATE /W4 /permissive- /EHsc)

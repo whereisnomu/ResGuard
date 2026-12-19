@@ -3,21 +3,36 @@
 #include <windows.h>
 
 #include <d3d11.h>
+#include <d3d9.h>
 #include <dxgi1_4.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <tlhelp32.h>
 
 namespace resguard {
 namespace {
 
 using PresentFn = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
 using Present1Fn = HRESULT(WINAPI*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+using Present9Fn = HRESULT(WINAPI*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
+
+// IDirect3DDevice9::Present is vtable slot 17 (IUnknown 3 + 14 methods before it).
+constexpr int kD3D9PresentIndex = 17;
 
 PresentFn g_originalPresent = nullptr;
 Present1Fn g_originalPresent1 = nullptr;
+Present9Fn g_originalPresent9 = nullptr;
 void** g_presentSlot = nullptr;
 void** g_present1Slot = nullptr;
+void* g_d3d9Target = nullptr;
+unsigned char g_d3d9Original[32]{};
+size_t g_d3d9PatchSize = 0;
 SharedState* g_state = nullptr;
 int64_t g_qpcFrequency = 0;
 
@@ -30,6 +45,29 @@ int64_t NowQpc() {
     LARGE_INTEGER now{};
     QueryPerformanceCounter(&now);
     return now.QuadPart;
+}
+
+void HookLog(const char* message) {
+    char temp[MAX_PATH]{};
+    if (GetTempPathA(MAX_PATH, temp) == 0) {
+        return;
+    }
+
+    std::string path = std::string(temp) + "ResGuard";
+    CreateDirectoryA(path.c_str(), nullptr);
+    path += "\\hook.log";
+
+    HANDLE file = CreateFileA(
+        path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+
+    DWORD written = 0;
+    WriteFile(file, message, static_cast<DWORD>(std::strlen(message)), &written, nullptr);
+    WriteFile(file, "\r\n", 2, &written, nullptr);
+    CloseHandle(file);
 }
 
 void UpdateFps() {
@@ -148,7 +186,9 @@ void OnFrame(IDXGISwapChain* swapChain) {
         reinterpret_cast<volatile LONG64*>(&g_state->lastFrameQpc),
         NowQpc());
     UpdateFps();
-    UpdateVram(swapChain, frameIndex);
+    if (swapChain != nullptr) {
+        UpdateVram(swapChain, frameIndex);
+    }
     PaceFrame();
 }
 
@@ -164,6 +204,21 @@ HRESULT WINAPI Present1Detour(
     const DXGI_PRESENT_PARAMETERS* parameters) {
     OnFrame(swapChain);
     return g_originalPresent1(swapChain, syncInterval, flags, parameters);
+}
+
+HRESULT WINAPI Present9Detour(
+    IDirect3DDevice9* device,
+    const RECT* sourceRect,
+    const RECT* destRect,
+    HWND destWindowOverride,
+    const RGNDATA* dirtyRegion) {
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true, std::memory_order_relaxed)) {
+        HookLog("Present9 detour called");
+    }
+
+    OnFrame(nullptr);
+    return g_originalPresent9(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
 }
 
 bool CreateDummySwapChain(HWND window, IDXGISwapChain** swapChain) {    DXGI_SWAP_CHAIN_DESC description{};
@@ -219,6 +274,211 @@ void RestoreSlot(void** slot, void* original) {
         DWORD ignored = 0;
         VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
     }
+}
+
+// Suspends every other thread while a code patch is written.
+class ThreadSuspender {
+public:
+    ThreadSuspender() {
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) {
+            return;
+        }
+
+        THREADENTRY32 entry{};
+        entry.dwSize = sizeof(entry);
+        if (Thread32First(snapshot, &entry)) {
+            do {
+                if (entry.th32OwnerProcessID != GetCurrentProcessId() ||
+                    entry.th32ThreadID == GetCurrentThreadId()) {
+                    continue;
+                }
+
+                HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID);
+                if (thread != nullptr) {
+                    if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
+                        threads_.push_back(thread);
+                    } else {
+                        CloseHandle(thread);
+                    }
+                }
+            } while (Thread32Next(snapshot, &entry));
+        }
+
+        CloseHandle(snapshot);
+    }
+
+    ~ThreadSuspender() {
+        for (HANDLE thread : threads_) {
+            ResumeThread(thread);
+            CloseHandle(thread);
+        }
+    }
+
+    ThreadSuspender(const ThreadSuspender&) = delete;
+    ThreadSuspender& operator=(const ThreadSuspender&) = delete;
+
+private:
+    std::vector<HANDLE> threads_;
+};
+
+// Instruction length for the prologue forms we can relocate safely, 0 otherwise.
+size_t SafeInstructionLength(const unsigned char* code) {
+    if (code[0] == 0xF3 && code[1] == 0x0F && code[2] == 0x1E && code[3] == 0xFA) {
+        return 4; // endbr64
+    }
+
+    if (code[0] == 0x48 && code[1] == 0x89 && (code[2] & 0xC7) == 0x44 && code[3] == 0x24) {
+        return 5; // mov [rsp+disp8], r64
+    }
+
+    if (code[0] == 0x53 || code[0] == 0x55 || code[0] == 0x56 || code[0] == 0x57) {
+        return 1; // push rbx/rbp/rsi/rdi
+    }
+
+    if (code[0] == 0x41 && code[1] >= 0x50 && code[1] <= 0x57) {
+        return 2; // push r8..r15
+    }
+
+    if (code[0] == 0x48 && code[1] == 0x83 && code[2] == 0xEC) {
+        return 4; // sub rsp, imm8
+    }
+
+    if (code[0] == 0x48 && code[1] == 0x8B && code[2] == 0xC4) {
+        return 3; // mov rax, rsp
+    }
+
+    if (code[0] == 0x90) {
+        return 1; // nop
+    }
+
+    return 0;
+}
+
+// Refuses to patch when the prologue is not fully understood (fail closed).
+bool InstallInlineHook(void* target, void* detour, void** trampolineOut) {
+    constexpr size_t kJumpSize = 14; // FF 25 00 00 00 00 + 8-byte address
+    auto* code = static_cast<unsigned char*>(target);
+
+    auto* trampoline = static_cast<unsigned char*>(
+        VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        return false;
+    }
+
+    size_t copied = 0;
+    while (copied < kJumpSize) {
+        size_t length = SafeInstructionLength(code + copied);
+        if (length == 0 || copied + length > sizeof(g_d3d9Original)) {
+            VirtualFree(trampoline, 0, MEM_RELEASE);
+            return false;
+        }
+
+        std::memcpy(trampoline + copied, code + copied, length);
+        copied += length;
+    }
+
+    unsigned char* jumpBack = trampoline + copied;
+    jumpBack[0] = 0xFF;
+    jumpBack[1] = 0x25;
+    *reinterpret_cast<uint32_t*>(jumpBack + 2) = 0;
+    *reinterpret_cast<void**>(jumpBack + 6) = code + copied;
+
+    {
+        ThreadSuspender suspend;
+        DWORD oldProtect = 0;
+        if (!VirtualProtect(code, copied, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+            VirtualFree(trampoline, 0, MEM_RELEASE);
+            return false;
+        }
+
+        std::memcpy(g_d3d9Original, code, copied);
+        code[0] = 0xFF;
+        code[1] = 0x25;
+        *reinterpret_cast<uint32_t*>(code + 2) = 0;
+        *reinterpret_cast<void**>(code + 6) = detour;
+        for (size_t index = kJumpSize; index < copied; index++) {
+            code[index] = 0x90;
+        }
+
+        FlushInstructionCache(GetCurrentProcess(), code, copied);
+        DWORD ignored = 0;
+        VirtualProtect(code, copied, oldProtect, &ignored);
+    }
+
+    g_d3d9Target = target;
+    g_d3d9PatchSize = copied;
+    *trampolineOut = trampoline;
+    return true;
+}
+
+bool InstallD3D9Hook(HWND window) {
+    HookLog("InstallD3D9Hook: start");
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    if (d3d == nullptr) {
+        HookLog("InstallD3D9Hook: Direct3DCreate9 failed");
+        return false;
+    }
+
+    D3DPRESENT_PARAMETERS parameters{};
+    parameters.Windowed = TRUE;
+    parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    parameters.hDeviceWindow = window;
+    parameters.BackBufferWidth = 1;
+    parameters.BackBufferHeight = 1;
+    parameters.BackBufferFormat = D3DFMT_X8R8G8B8;
+    parameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+
+    IDirect3DDevice9* device = nullptr;
+    HRESULT result = d3d->CreateDevice(
+        D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+        D3DCREATE_SOFTWARE_VERTEXPROCESSING, &parameters, &device);
+
+    char buffer[160]{};
+    std::snprintf(buffer, sizeof(buffer), "InstallD3D9Hook: HAL hr=0x%08lX", static_cast<unsigned long>(result));
+    HookLog(buffer);
+
+    if (FAILED(result)) {
+        result = d3d->CreateDevice(
+            D3DADAPTER_DEFAULT, D3DDEVTYPE_NULLREF, window,
+            D3DCREATE_SOFTWARE_VERTEXPROCESSING, &parameters, &device);
+        std::snprintf(buffer, sizeof(buffer), "InstallD3D9Hook: NULLREF hr=0x%08lX", static_cast<unsigned long>(result));
+        HookLog(buffer);
+    }
+    d3d->Release();
+
+    if (FAILED(result) || device == nullptr) {
+        HookLog("InstallD3D9Hook: no D3D9 device");
+        return false;
+    }
+
+    void** vtable = *reinterpret_cast<void***>(device);
+    void* presentAddress = vtable[kD3D9PresentIndex];
+
+    char pointerBuffer[200]{};
+    std::snprintf(
+        pointerBuffer, sizeof(pointerBuffer),
+        "InstallD3D9Hook: vtable=%p present=%p detour=%p",
+        static_cast<void*>(vtable), presentAddress, reinterpret_cast<void*>(&Present9Detour));
+    HookLog(pointerBuffer);
+
+    auto* code = reinterpret_cast<const unsigned char*>(presentAddress);
+    char byteBuffer[128]{};
+    int offset = std::snprintf(byteBuffer, sizeof(byteBuffer), "InstallD3D9Hook: prologue=");
+    for (int index = 0; index < 16 && offset > 0; index++) {
+        offset += std::snprintf(
+            byteBuffer + offset, sizeof(byteBuffer) - static_cast<size_t>(offset), "%02X ", code[index]);
+    }
+    HookLog(byteBuffer);
+
+    bool installed = InstallInlineHook(
+        presentAddress,
+        reinterpret_cast<void*>(&Present9Detour),
+        reinterpret_cast<void**>(&g_originalPresent9));
+
+    device->Release();
+    HookLog(installed ? "InstallD3D9Hook: inline hook installed" : "InstallD3D9Hook: inline hook refused");
+    return installed;
 }
 
 } // namespace
@@ -295,6 +555,11 @@ bool InstallPresentHook(SharedState* state) {
         swapChain->Release();
     }
 
+    if (installed) {
+        HookLog("InstallPresentHook: DXGI hooked");
+        InstallD3D9Hook(window);
+    }
+
     DestroyWindow(window);
 
     if (!installed) {
@@ -307,10 +572,26 @@ void UninstallPresentHook() {
     RestoreSlot(g_presentSlot, reinterpret_cast<void*>(g_originalPresent));
     RestoreSlot(g_present1Slot, reinterpret_cast<void*>(g_originalPresent1));
 
+    if (g_d3d9Target != nullptr && g_d3d9PatchSize > 0) {
+        ThreadSuspender suspend;
+        DWORD oldProtect = 0;
+        if (VirtualProtect(g_d3d9Target, g_d3d9PatchSize, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+            std::memcpy(g_d3d9Target, g_d3d9Original, g_d3d9PatchSize);
+            FlushInstructionCache(GetCurrentProcess(), g_d3d9Target, g_d3d9PatchSize);
+            DWORD ignored = 0;
+            VirtualProtect(g_d3d9Target, g_d3d9PatchSize, oldProtect, &ignored);
+        }
+
+        g_d3d9Target = nullptr;
+        g_d3d9PatchSize = 0;
+        // The trampoline is intentionally leaked: a thread may still be executing it.
+    }
+
     g_presentSlot = nullptr;
     g_present1Slot = nullptr;
     g_originalPresent = nullptr;
     g_originalPresent1 = nullptr;
+    g_originalPresent9 = nullptr;
     g_state = nullptr;
 }
 
