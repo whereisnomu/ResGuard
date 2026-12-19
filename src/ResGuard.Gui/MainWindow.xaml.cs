@@ -17,6 +17,7 @@ using ResGuard.Core.Jobs;
 using ResGuard.Core.Launch;
 using ResGuard.Core.Presets;
 using ResGuard.Core.Profiles;
+using ResGuard.Core.Sessions;
 using ResGuard.Core.Software;
 using ResGuard.Core.Validation;
 using ResGuard.Core.Watchdog;
@@ -868,7 +869,7 @@ public partial class MainWindow : Window
             _sessions.Add(running);
             UpdateSessionsUi();
             SaveProfile(plan);
-            StatusText.Text = $"Работает: {_sessions.Count} прил.";
+            SetStatus($"Работает: {_sessions.Count} прил.", StatusTone.Running);
             Log($"Запущено: '{running.DisplayName}' PID {session.ProcessId}, Job '{session.JobName}', watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Watchdog активен: при зависании или падении ResGuard цель будет завершена, лимиты освобождены.");
 
@@ -1012,11 +1013,32 @@ public partial class MainWindow : Window
 
     private void UpdateSessionsUi()
     {
-        StopAllButton.IsEnabled = _sessions.Count > 0;
-        if (_sessions.Count == 0)
+        SessionSummary summary = SessionSummary.From(_sessions.Count);
+        StopAllButton.IsEnabled = summary.CanStopAll;
+        if (summary.IsIdle)
         {
-            StatusText.Text = "Готово";
+            SetStatus("Готово", StatusTone.Idle);
         }
+    }
+
+    private enum StatusTone
+    {
+        Idle,
+        Running,
+        Error,
+    }
+
+    private void SetStatus(string text, StatusTone tone)
+    {
+        StatusText.Text = text;
+        (string background, string foreground) = tone switch
+        {
+            StatusTone.Running => ("Accent", "AccentText"),
+            StatusTone.Error => ("WarningBackground", "PrimaryText"),
+            _ => ("StatusBackground", "StatusForeground"),
+        };
+        StatusPill.Background = (Brush)Resources[background];
+        StatusText.Foreground = (Brush)Resources[foreground];
     }
 
     // ---------------------------------------------------------------- attach
@@ -1050,7 +1072,7 @@ public partial class MainWindow : Window
             };
             _sessions.Add(running);
             UpdateSessionsUi();
-            StatusText.Text = $"Присоединено: {_sessions.Count} прил.";
+            SetStatus($"Присоединено: {_sessions.Count} прил.", StatusTone.Running);
             Log($"Присоединено к PID {session.ProcessId}: {session.ExecutablePath}. Watchdog PID {session.WatchdogProcessId?.ToString(CultureInfo.InvariantCulture) ?? "?"}.");
             Log("Существующие дочерние процессы не входят в Job; новые наследуют лимиты.");
             if (HookCheck.IsChecked == true || OverlayCheck.IsChecked == true || GpuPreferenceBox.SelectedIndex != 0)

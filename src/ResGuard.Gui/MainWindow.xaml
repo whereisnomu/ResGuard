@@ -290,7 +290,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="ThemeButton" Content="Тёмная тема" Style="{StaticResource SecondaryButton}"
                         Margin="0,0,12,0" Click="OnToggleTheme" />
-                <Border Background="{DynamicResource StatusBackground}" CornerRadius="12" Padding="12,4">
+                <Border x:Name="StatusPill" Background="{DynamicResource StatusBackground}" CornerRadius="12" Padding="12,4">
                     <TextBlock x:Name="StatusText" Text="Готово"
                                Foreground="{DynamicResource StatusForeground}" FontWeight="SemiBold" />
                 </Border>

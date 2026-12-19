@@ -42,6 +42,7 @@ internal static class Program
         ShortcutTests.Run(runner);
         ProfileTests.Run(runner);
         CoreSelectionTests.Run(runner);
+        SessionSummaryTests.Run(runner);
         SoftwareTests.Run(runner);
         HardwareTests.Run(runner);
         GraphicsTests.Run(runner, integration);
