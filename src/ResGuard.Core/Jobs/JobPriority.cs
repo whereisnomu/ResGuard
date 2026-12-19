@@ -47,4 +47,26 @@ public static class JobPriorityMap
         JobPriority.High => "high",
         _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "Unknown job priority."),
     };
+
+    /// <summary>Maps a GUI selector index to a priority; unknown indices fall back to Normal.</summary>
+    public static JobPriority FromIndex(int index) => index switch
+    {
+        0 => JobPriority.Idle,
+        1 => JobPriority.BelowNormal,
+        2 => JobPriority.Normal,
+        3 => JobPriority.AboveNormal,
+        4 => JobPriority.High,
+        _ => JobPriority.Normal,
+    };
+
+    /// <summary>Maps a priority to its GUI selector index.</summary>
+    public static int ToIndex(JobPriority priority) => priority switch
+    {
+        JobPriority.Idle => 0,
+        JobPriority.BelowNormal => 1,
+        JobPriority.Normal => 2,
+        JobPriority.AboveNormal => 3,
+        JobPriority.High => 4,
+        _ => 2,
+    };
 }

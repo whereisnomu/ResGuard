@@ -26,14 +26,7 @@ namespace ResGuard.Gui;
 
 public partial class MainWindow : Window
 {
-    private static readonly JobPriority[] PriorityValues =
-    [
-        JobPriority.Idle,
-        JobPriority.BelowNormal,
-        JobPriority.Normal,
-        JobPriority.AboveNormal,
-        JobPriority.High,
-    ];
+    // Priority selector order lives in ResGuard.Core.Jobs.JobPriorityMap.
 
     private readonly string _profilePath = ProfileStore.DefaultPath;
     private readonly List<CheckBox> _coreCheckBoxes = [];
@@ -87,10 +80,7 @@ public partial class MainWindow : Window
         .Select(checkBox => (int)checkBox.Tag)
         .ToList();
 
-    private JobPriority SelectedPriority =>
-        PriorityBox.SelectedIndex >= 0 && PriorityBox.SelectedIndex < PriorityValues.Length
-            ? PriorityValues[PriorityBox.SelectedIndex]
-            : JobPriority.Normal;
+    private JobPriority SelectedPriority => JobPriorityMap.FromIndex(PriorityBox.SelectedIndex);
 
     private void BuildCoreCheckBoxes()
     {
@@ -659,7 +649,7 @@ public partial class MainWindow : Window
 
         CpuSlider.Value = Math.Clamp(preset.CpuPercent, CpuSlider.Minimum, CpuSlider.Maximum);
         RamSlider.Value = Math.Clamp((double)preset.RamMegabytes, RamSlider.Minimum, RamSlider.Maximum);
-        PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, preset.Priority));
+        PriorityBox.SelectedIndex = JobPriorityMap.ToIndex(preset.Priority);
         FpsSlider.Value = Math.Clamp(preset.FpsLimit, 0, FpsSlider.Maximum);
         HookCheck.IsChecked = preset.HookEnabled;
         PerformancePresetHint.Text = preset.Description ?? string.Empty;
@@ -1869,7 +1859,7 @@ public partial class MainWindow : Window
             RamSlider.Value = Math.Clamp((double)ram, RamSlider.Minimum, RamSlider.Maximum);
         }
 
-        PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, defaults.Priority));
+        PriorityBox.SelectedIndex = JobPriorityMap.ToIndex(defaults.Priority);
         KillOnCloseCheck.IsChecked = defaults.KillOnJobClose;
         HookCheck.IsChecked = defaults.HookEnabled && !antiCheatDetected;
         FpsSlider.Value = Math.Clamp(defaults.FpsLimit, 0, FpsSlider.Maximum);
@@ -1950,7 +1940,7 @@ public partial class MainWindow : Window
             FpsSlider.Value = Math.Clamp(profile.FpsLimit, 0, FpsSlider.Maximum);
             KillOnCloseCheck.IsChecked = profile.KillOnJobClose;
             MonitorOnlyCheck.IsChecked = profile.MonitorOnly;
-            PriorityBox.SelectedIndex = Math.Max(0, Array.IndexOf(PriorityValues, profile.Priority));
+            PriorityBox.SelectedIndex = JobPriorityMap.ToIndex(profile.Priority);
             HookCheck.IsChecked = profile.HookEnabled;
             GpuPreferenceBox.SelectedIndex = Math.Clamp((int)profile.GpuPreference, 0, GpuPreferenceBox.Items.Count - 1);
             OverlayCheck.IsChecked = profile.OverlayEnabled;

@@ -17,6 +17,17 @@ internal static class ProfileTests
             Assert.Throws<ArgumentException>(() => JobPriorityMap.Parse("realtime"));
         });
 
+        runner.Run("priority: selector indices round-trip", () =>
+        {
+            foreach (JobPriority priority in Enum.GetValues<JobPriority>())
+            {
+                Assert.Equal(priority, JobPriorityMap.FromIndex(JobPriorityMap.ToIndex(priority)));
+            }
+
+            Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(-1));
+            Assert.Equal(JobPriority.Normal, JobPriorityMap.FromIndex(99));
+        });
+
         runner.Run("profiles: upsert and round-trip case-insensitively", () =>
         {
             string path = Path.Combine(Path.GetTempPath(), $"resguard-profiles-{Guid.NewGuid():N}.json");
