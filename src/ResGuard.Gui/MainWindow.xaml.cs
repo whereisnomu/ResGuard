@@ -18,6 +18,7 @@ using ResGuard.Core.Launch;
 using ResGuard.Core.Presets;
 using ResGuard.Core.Profiles;
 using ResGuard.Core.Sessions;
+using ResGuard.Core.Settings;
 using ResGuard.Core.Software;
 using ResGuard.Core.Validation;
 using ResGuard.Core.Watchdog;
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
     // Priority selector order lives in ResGuard.Core.Jobs.JobPriorityMap.
 
     private readonly string _profilePath = ProfileStore.DefaultPath;
+    private readonly string _uiSettingsPath = UiSettingsStore.DefaultPath;
     private readonly List<CheckBox> _coreCheckBoxes = [];
     private readonly DispatcherTimer _statsTimer;
     private string _presetPath = string.Empty;
@@ -49,7 +51,21 @@ public partial class MainWindow : Window
         InitializeComponent();
         Title = $"ResGuard {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
 
-        _theme = App.StartupTheme;
+        UiSettings uiSettings = UiSettingsStore.Load(_uiSettingsPath);
+        Width = uiSettings.Width;
+        Height = uiSettings.Height;
+        if (uiSettings.Left is double savedLeft && uiSettings.Top is double savedTop)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = savedLeft;
+            Top = savedTop;
+        }
+
+        OverlayOpacitySlider.Value = Math.Clamp(uiSettings.OverlayOpacity / 255.0, 0.3, 1.0);
+        OverlayCornerBox.SelectedIndex = Math.Clamp(uiSettings.OverlayCorner, 0, 3);
+        _theme = App.StartupTheme != ThemeKind.Light
+            ? App.StartupTheme
+            : Theme.Parse(uiSettings.Theme);
         ApplyTheme(_theme);
 
         SessionsList.ItemsSource = _sessions;
@@ -1583,8 +1599,36 @@ public partial class MainWindow : Window
         });
     }
 
+    private void SaveUiSettings()
+    {
+        try
+        {
+            var settings = new UiSettings
+            {
+                Theme = Theme.Name(_theme),
+                Width = ActualWidth > 0 ? ActualWidth : Width,
+                Height = ActualHeight > 0 ? ActualHeight : Height,
+                Left = double.IsNaN(Left) ? null : Left,
+                Top = double.IsNaN(Top) ? null : Top,
+                OverlayOpacity = (int)Math.Round(OverlayOpacitySlider.Value * 255),
+                OverlayCorner = Math.Max(0, OverlayCornerBox.SelectedIndex),
+            };
+            UiSettingsStore.Save(_uiSettingsPath, settings);
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            InvalidDataException or
+            UnauthorizedAccessException or
+            ArgumentException)
+        {
+            Log($"Настройки окна не сохранены: {ex.Message}");
+        }
+    }
+
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        SaveUiSettings();
+
         if (_sessions.Count == 0)
         {
             return;

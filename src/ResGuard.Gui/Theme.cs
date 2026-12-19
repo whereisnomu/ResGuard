@@ -54,6 +54,20 @@ internal static class Theme
         _ => ThemeKind.Light,
     };
 
+    public static ThemeKind Parse(string? value) => value?.ToUpperInvariant() switch
+    {
+        "DARK" => ThemeKind.Dark,
+        "RETRO" => ThemeKind.Retro,
+        _ => ThemeKind.Light,
+    };
+
+    public static string Name(ThemeKind theme) => theme switch
+    {
+        ThemeKind.Dark => "dark",
+        ThemeKind.Retro => "retro",
+        _ => "light",
+    };
+
     private static void Set(
         ResourceDictionary resources,
         ThemeKind theme,
