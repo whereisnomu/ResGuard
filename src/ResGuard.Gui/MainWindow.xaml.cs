@@ -986,7 +986,10 @@ public partial class MainWindow : Window
     private void UpdateSessionsUi()
     {
         SessionSummary summary = SessionSummary.From(_sessions.Count);
-        StopAllButton.IsEnabled = summary.CanStopAll;
+        SessionControls controls = SessionControls.From(_sessions.Count);
+        StartButton.IsEnabled = controls.StartEnabled;
+        AttachButton.IsEnabled = controls.AttachEnabled;
+        StopAllButton.IsEnabled = controls.StopAllEnabled;
         if (summary.IsIdle)
         {
             SetStatus("Готово", StatusTone.Idle);

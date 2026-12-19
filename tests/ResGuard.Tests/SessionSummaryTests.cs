@@ -24,5 +24,17 @@ internal static class SessionSummaryTests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => SessionSummary.From(-1));
         });
+
+        runner.Run("sessions: controls follow the running count", () =>
+        {
+            SessionControls idle = SessionControls.From(0);
+            Assert.True(idle.StartEnabled && idle.AttachEnabled, "Start and attach stay available.");
+            Assert.True(!idle.StopAllEnabled, "Nothing to stop when idle.");
+
+            SessionControls running = SessionControls.From(2);
+            Assert.True(running.StopAllEnabled, "Running sessions enable stop-all.");
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => SessionControls.From(-1));
+        });
     }
 }
